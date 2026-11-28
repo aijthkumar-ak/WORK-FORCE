@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Employee Login</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background:
+      linear-gradient(rgba(5,15,30,.65), rgba(5,15,30,.75)),
+      url("{{ url_for('static', filename='background.jpg') }}");
+
+    background-size: cover;
+    background-position: center;
+    padding: 20px;
+}
+
+.login-box {
+    width: 100%;
+    max-width: 360px;
+    padding: 32px;
+    background: rgba(10,25,45,.85);
+    backdrop-filter: blur(15px);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 14px;
+}
+
+.logo {
+    display: block;
+    width: 65px;
+    height: 65px;
+    object-fit: contain;
+    margin: 0 auto 20px;
+}
+
+h2 {
+    color: white;
+    text-align: center;
+    font-size: 23px;
+    margin-bottom: 7px;
+}
+
+.subtitle {
+    text-align: center;
+    color: #9bb2c9;
+    font-size: 12px;
+    margin-bottom: 30px;
+}
+
+label {
+    display: block;
+    color: #dce8f5;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #344c65;
+    background: rgba(0,0,0,.25);
+    border-radius: 7px;
+    color: white;
+    outline: none;
+    margin-bottom: 20px;
+}
+
+input:focus {
+    border-color: #00cfff;
+}
+
+button {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 7px;
+    background: #08bce9;
+    color: #06182b;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+button:hover {
+    background: #38d5fa;
+}
+
+.footer {
+    text-align: center;
+    color: #849db5;
+    font-size: 11px;
+    margin-top: 22px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="login-box">
+
+    <img src="{{ url_for('static', filename='logo.png') }}"
+         class="logo" alt="Company Logo">
+
+    <h2>Welcome Back</h2>
+
+    <p class="subtitle">Employee Monitoring System</p>
+
+    <form action="/login" method="POST">
+
+        <label>Employee ID</label>
+
+        <input type="text"
+               name="employee_id"
+               placeholder="Enter Employee ID"
+               required>
+
+        <label>Password</label>
+
+        <input type="password"
+               name="password"
+               placeholder="Enter Password"
+               required>
+
+        <button type="submit">LOGIN</button>
+
+    </form>
+
+    <div class="footer">
+        Secure Employee Access
+    </div>
+
+</div>
+
+</body>
+</html>
