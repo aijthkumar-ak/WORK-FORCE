@@ -17,8 +17,8 @@
 body {
     min-height: 100vh;
     display: flex;
-    justify-content: center;
-    align-items: center;
+    justify-content: Right;
+    align-items: Right;
     background:
       linear-gradient(rgba(5,15,30,.65), rgba(5,15,30,.75)),
       url("{{ url_for('static', filename='background.jpg') }}");
@@ -33,9 +33,9 @@ body {
     max-width: 360px;
     padding: 32px;
     background: rgba(10,25,45,.85);
-    backdrop-filter: blur(15px);
+    backdrop-filter: blur(75px);
     border: 1px solid rgba(255,255,255,.15);
-    border-radius: 14px;
+    border-radius: 54px;
 }
 
 .logo {
@@ -50,15 +50,11 @@ h2 {
     color: white;
     text-align: center;
     font-size: 23px;
+    height: 65px;
     margin-bottom: 7px;
 }
 
-.subtitle {
-    text-align: center;
-    color: #9bb2c9;
-    font-size: 12px;
-    margin-bottom: 30px;
-}
+
 
 label {
     display: block;
@@ -115,15 +111,15 @@ button:hover {
     <img src="{{ url_for('static', filename='logo.png') }}"
          class="logo" alt="Company Logo">
 
-    <h2>Welcome Back</h2>
+    <h2>WORK FORCE </h2>
 
-    <p class="subtitle">Employee Monitoring System</p>
+    <p class="subtitle"></p>
 
     <form action="/login" method="POST">
 
         <label>Employee ID</label>
 
-        <input type="text"
+        <input type="number"
                name="employee_id"
                placeholder="Enter Employee ID"
                required>
@@ -140,7 +136,7 @@ button:hover {
     </form>
 
     <div class="footer">
-        Secure Employee Access
+        @ SYSMAC ENG
     </div>
 
 </div>
