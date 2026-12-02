@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>WORK FORCE | Employee Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<link rel="stylesheet"
+href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<style>
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', sans-serif;
+}
+
+body {
+    background: #f4f6fa;
+    color: #26364d;
+}
+
+/* SIDEBAR */
+
+.sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 245px;
+    height: 100vh;
+    background: #101d33;
+    padding: 25px 17px;
+    color: white;
+    z-index: 10;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 10px 40px;
+}
+
+.logo img {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+}
+
+.logo h2 {
+    font-size: 18px;
+    letter-spacing: 1px;
+}
+
+.menu-title {
+    color: #788ba6;
+    font-size: 11px;
+    margin: 15px 12px;
+    letter-spacing: 1px;
+}
+
+.menu a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    margin-bottom: 5px;
+    text-decoration: none;
+    color: #aab8ca;
+    font-size: 14px;
+    border-radius: 8px;
+    transition: .3s;
+}
+
+.menu a:hover,
+.menu a.active {
+    background: #213e64;
+    color: white;
+}
+
+.menu a.active {
+    border-left: 3px solid #38a5ff;
+}
+
+.menu i {
+    width: 20px;
+}
+
+/* MAIN */
+
+.main {
+    margin-left: 245px;
+    padding: 28px 32px;
+}
+
+/* TOPBAR */
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.topbar h2 {
+    font-size: 25px;
+    color: #172b49;
+}
+
+.topbar p {
+    color: #8793a5;
+    font-size: 13px;
+    margin-top: 7px;
+}
+
+.profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.profile-icon {
+    width: 43px;
+    height: 43px;
+    background: #dceaff;
+    color: #2879dc;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+}
+
+.profile-info h4 {
+    font-size: 14px;
+}
+
+.profile-info span {
+    font-size: 12px;
+    color: #8995a6;
+}
+
+/* WELCOME */
+
+.welcome {
+    background: linear-gradient(110deg,#173b68,#2879c7);
+    padding: 30px;
+    border-radius: 14px;
+    color: white;
+    margin-bottom: 25px;
+}
+
+.welcome h2 {
+    font-size: 25px;
+    margin-bottom: 9px;
+}
+
+.welcome p {
+    font-size: 14px;
+    opacity: .85;
+}
+
+/* STATISTICS */
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4,1fr);
+    gap: 18px;
+    margin-bottom: 25px;
+}
+
+.card {
+    background: white;
+    padding: 22px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.035);
+}
+
+.stat-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.stat-top p {
+    font-size: 13px;
+    color: #8793a5;
+}
+
+.stat-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+}
+
+.blue {
+    background: #e6f0ff;
+    color: #2879dc;
+}
+
+.green {
+    background: #e3f8ed;
+    color: #21a568;
+}
+
+.orange {
+    background: #fff1dc;
+    color: #ed9a28;
+}
+
+.red {
+    background: #ffe7e7;
+    color: #e05252;
+}
+
+.card h3 {
+    font-size: 27px;
+    margin-top: 17px;
+    color: #172b49;
+}
+
+.card small {
+    color: #929eae;
+    font-size: 12px;
+}
+
+/* CONTENT GRID */
+
+.content-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 22px;
+    margin-bottom: 25px;
+}
+
+.section-card {
+    background: white;
+    padding: 23px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.035);
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 22px;
+}
+
+.section-heading h3 {
+    font-size: 16px;
+}
+
+/* ATTENDANCE */
+
+.attendance-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 17px;
+    background: #f4f8ff;
+    border-radius: 9px;
+    margin-bottom: 15px;
+}
+
+.attendance-status p {
+    font-size: 13px;
+    color: #8793a5;
+}
+
+.attendance-status h3 {
+    font-size: 18px;
+    margin-top: 7px;
+}
+
+.present-badge {
+    color: #15965b;
+    background: #e0f7eb;
+    padding: 8px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+/* BUTTON */
+
+.primary-btn {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    background: #173b68;
+    color: white;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+.primary-btn:hover {
+    background: #2879c7;
+}
+
+/* LEAVE */
+
+.leave-item {
+    padding: 15px 0;
+    border-bottom: 1px solid #edf0f4;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.leave-item h4 {
+    font-size: 13px;
+    margin-bottom: 5px;
+}
+
+.leave-item p {
+    font-size: 12px;
+    color: #929eae;
+}
+
+.leave-status {
+    background: #fff1dc;
+    color: #d18a24;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+}
+
+/* TABLE */
+
+.table-card {
+    background: white;
+    padding: 23px;
+    border-radius: 12px;
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 500px;
+}
+
+th {
+    padding: 15px;
+    text-align: left;
+    color: #8995a6;
+    font-size: 12px;
+    border-bottom: 1px solid #edf0f4;
+}
+
+td {
+    padding: 16px 15px;
+    font-size: 13px;
+    border-bottom: 1px solid #f0f2f5;
+}
+
+/* RESPONSIVE */
+
+@media(max-width:1100px) {
+    .stats {
+        grid-template-columns: repeat(2,1fr);
+    }
+
+    .content-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media(max-width:700px) {
+
+    .sidebar {
+        width: 68px;
+        padding: 20px 8px;
+    }
+
+    .logo h2,
+    .menu a span,
+    .menu-title {
+        display: none;
+    }
+
+    .logo {
+        padding: 5px 5px 30px;
+    }
+
+    .menu a {
+        justify-content: center;
+        padding: 15px 5px;
+    }
+
+    .main {
+        margin-left: 68px;
+        padding: 18px 12px;
+    }
+
+    .stats {
+        gap: 10px;
+    }
+
+    .card {
+        padding: 13px;
+    }
+
+    .card h3 {
+        font-size: 22px;
+    }
+
+    .topbar h2 {
+        font-size: 18px;
+    }
+
+    .profile-info {
+        display: none;
+    }
+
+    .welcome {
+        padding: 20px;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+
+<aside class="sidebar">
+
+    <div class="logo">
+
+        <img src="{{ url_for('static', filename='logo.png') }}"
+             alt="Logo">
+
+        <h2>WORK FORCE</h2>
+
+    </div>
+
+    <div class="menu-title">EMPLOYEE MENU</div>
+
+    <nav class="menu">
+
+        <a href="{{ url_for('employee_dashboard') }}"
+           class="active">
+            <i class="fa-solid fa-chart-pie"></i>
+            <span>Dashboard</span>
+        </a>
+
+        <a href="{{ url_for('my_attendance') }}">
+            <i class="fa-solid fa-calendar-check"></i>
+            <span>My Attendance</span>
+        </a>
+
+        <a href="{{ url_for('apply_leave') }}">
+            <i class="fa-solid fa-file-circle-plus"></i>
+            <span>Apply Leave</span>
+        </a>
+
+        <a href="{{ url_for('leave_history') }}">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span>Leave History</span>
+        </a>
+
+        <a href="{{ url_for('my_profile') }}">
+            <i class="fa-solid fa-user"></i>
+            <span>My Profile</span>
+        </a>
+
+        <a href="{{ url_for('logout') }}">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span>Logout</span>
+        </a>
+
+    </nav>
+
+</aside>
+
+<!-- MAIN -->
+
+<main class="main">
+
+    <!-- TOPBAR -->
+
+    <header class="topbar">
+
+        <div>
+            <h2>My Dashboard</h2>
+            <p>Employee Workspace</p>
+        </div>
+
+        <div class="profile">
+
+            <div class="profile-icon">
+                <i class="fa-solid fa-user"></i>
+            </div>
+
+            <div class="profile-info">
+                <h4>{{ employee_name|default('Employee') }}</h4>
+                <span>Employee</span>
+            </div>
+
+        </div>
+
+    </header>
+
+    <!-- WELCOME -->
+
+    <section class="welcome">
+
+        <h2>
+            Welcome, {{ employee_name|default('Employee') }}!
+        </h2>
+
+        <p>
+            Manage your attendance, leave requests
+            and personal information here.
+        </p>
+
+    </section>
+
+    <!-- STATISTICS -->
+
+    <section class="stats">
+
+        <div class="card">
+
+            <div class="stat-top">
+                <p>Present Days</p>
+                <div class="stat-icon green">
+                    <i class="fa-solid fa-user-check"></i>
+                </div>
+            </div>
+
+            <h3>{{ present_days|default(22) }}</h3>
+            <small>This month</small>
+
+        </div>
+
+        <div class="card">
+
+            <div class="stat-top">
+                <p>Absent Days</p>
+                <div class="stat-icon red">
+                    <i class="fa-solid fa-user-xmark"></i>
+                </div>
+            </div>
+
+            <h3>{{ absent_days|default(2) }}</h3>
+            <small>This month</small>
+
+        </div>
+
+        <div class="card">
+
+            <div class="stat-top">
+                <p>Leave Balance</p>
+                <div class="stat-icon blue">
+                    <i class="fa-solid fa-calendar-days"></i>
+                </div>
+            </div>
+
+            <h3>{{ leave_balance|default(8) }}</h3>
+            <small>Available leaves</small>
+
+        </div>
+
+        <div class="card">
+
+            <div class="stat-top">
+                <p>Pending Requests</p>
+                <div class="stat-icon orange">
+                    <i class="fa-solid fa-hourglass-half"></i>
+                </div>
+            </div>
+
+            <h3>{{ pending_requests|default(1) }}</h3>
+            <small>Awaiting approval</small>
+
+        </div>
+
+    </section>
+
+    <!-- ATTENDANCE AND LEAVE -->
+
+    <section class="content-grid">
+
+        <div class="section-card">
+
+            <div class="section-heading">
+                <h3>Today's Attendance</h3>
+            </div>
+
+            <div class="attendance-status">
+
+                <div>
+                    <p>Attendance Status</p>
+                    <h3>{{ today_status|default('Not Marked') }}</h3>
+                </div>
+
+                <span class="present-badge">
+                    {{ today_status|default('Not Marked') }}
+                </span>
+
+            </div>
+
+            <div class="attendance-status">
+
+                <div>
+                    <p>Check-in Time</p>
+                    <h3>{{ check_in_time|default('--:--') }}</h3>
+                </div>
+
+                <i class="fa-solid fa-clock"
+                   style="color:#2879dc;font-size:22px"></i>
+
+            </div>
+
+            <div class="attendance-status">
+
+                <div>
+                    <p>Check-out Time</p>
+                    <h3>{{ check_out_time|default('--:--') }}</h3>
+                </div>
+
+                <i class="fa-solid fa-right-from-bracket"
+                   style="color:#2879dc;font-size:22px"></i>
+
+            </div>
+
+        </div>
+
+        <div class="section-card">
+
+            <div class="section-heading">
+                <h3>Recent Leave Requests</h3>
+            </div>
+
+            {% for leave in recent_leaves|default([]) %}
+
+            <div class="leave-item">
+
+                <div>
+                    <h4>{{ leave.leave_type }}</h4>
+                    <p>{{ leave.start_date }} - {{ leave.end_date }}</p>
+                </div>
+
+                <span class="leave-status">
+                    {{ leave.status }}
+                </span>
+
+            </div>
+
+            {% else %}
+
+            <div class="leave-item">
+                <div>
+                    <h4>No Leave Requests</h4>
+                    <p>Your leave history will appear here.</p>
+                </div>
+            </div>
+
+            {% endfor %}
+
+            <button class="primary-btn"
+                    onclick="window.location.href='{{ url_for('apply_leave') }}'">
+                Apply for Leave +
+            </button>
+
+        </div>
+
+    </section>
+
+    <!-- ATTENDANCE HISTORY -->
+
+    <section class="table-card">
+
+        <div class="section-heading">
+            <h3>My Recent Attendance</h3>
+        </div>
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>DATE</th>
+                    <th>CHECK IN</th>
+                    <th>CHECK OUT</th>
+                    <th>STATUS</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+            {% for item in attendance_history|default([]) %}
+
+                <tr>
+                    <td>{{ item.date }}</td>
+                    <td>{{ item.check_in }}</td>
+                    <td>{{ item.check_out }}</td>
+                    <td>{{ item.status }}</td>
+                </tr>
+
+            {% else %}
+
+                <tr>
+                    <td colspan="4" style="text-align:center">
+                        No attendance records available.
+                    </td>
+                </tr>
+
+            {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </section>
+
+</main>
+
+</body>
+</html>
