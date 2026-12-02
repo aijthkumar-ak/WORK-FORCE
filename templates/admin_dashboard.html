@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WORK FORCE | Admin Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<link rel="stylesheet"
+href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', sans-serif;
+}
+
+body {
+    background: #f4f6fa;
+    color: #25344a;
+}
+
+/* SIDEBAR */
+
+.sidebar {
+    width: 255px;
+    height: 100vh;
+    background: #101d33;
+    position: fixed;
+    left: 0;
+    top: 0;
+    padding: 25px 17px;
+    color: white;
+    z-index: 10;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 10px 35px;
+}
+
+.logo img {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+}
+
+.logo h2 {
+    font-size: 19px;
+    letter-spacing: 1px;
+}
+
+.menu-title {
+    color: #7f91aa;
+    font-size: 11px;
+    margin: 15px 12px;
+    letter-spacing: 1.5px;
+}
+
+.menu a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 15px;
+    color: #aab8ca;
+    text-decoration: none;
+    border-radius: 8px;
+    font-size: 14px;
+    margin-bottom: 5px;
+    transition: .3s;
+}
+
+.menu a:hover,
+.menu a.active {
+    background: #213e64;
+    color: white;
+}
+
+.menu a.active {
+    border-left: 3px solid #38a5ff;
+}
+
+.menu i {
+    width: 19px;
+}
+
+/* MAIN */
+
+.main {
+    margin-left: 255px;
+    padding: 25px 32px;
+}
+
+/* TOPBAR */
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.topbar h2 {
+    font-size: 25px;
+    color: #172b49;
+}
+
+.topbar p {
+    font-size: 13px;
+    color: #8793a5;
+    margin-top: 5px;
+}
+
+.profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.profile-icon {
+    width: 43px;
+    height: 43px;
+    background: #dceaff;
+    color: #2369b3;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+}
+
+.profile-info h4 {
+    font-size: 14px;
+}
+
+.profile-info span {
+    font-size: 12px;
+    color: #8c98a8;
+}
+
+/* STATISTICS */
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.card {
+    background: white;
+    padding: 23px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.035);
+}
+
+.stat-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.stat-icon {
+    width: 43px;
+    height: 43px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+}
+
+.blue { background: #e6f0ff; color: #2879dc; }
+.green { background: #e3f8ed; color: #21a568; }
+.orange { background: #fff1dc; color: #ed9a28; }
+.red { background: #ffe7e7; color: #e05252; }
+
+.card h3 {
+    font-size: 27px;
+    margin-top: 17px;
+    color: #172b49;
+}
+
+.card p {
+    color: #8995a6;
+    font-size: 13px;
+    margin-top: 5px;
+}
+
+/* GRID */
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 22px;
+    margin-bottom: 23px;
+}
+
+.section-card {
+    background: white;
+    border-radius: 12px;
+    padding: 23px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.035);
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 23px;
+}
+
+.section-heading h3 {
+    font-size: 16px;
+}
+
+.section-heading span {
+    color: #8b98a9;
+    font-size: 12px;
+}
+
+/* MAP */
+
+.map-box {
+    height: 280px;
+    border-radius: 10px;
+    background: #e7edf3;
+    overflow: hidden;
+}
+
+.map-box iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+/* EMPLOYEE TABLE */
+
+.table-card {
+    background: white;
+    padding: 23px;
+    border-radius: 12px;
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 550px;
+}
+
+th {
+    text-align: left;
+    padding: 15px 12px;
+    color: #8b98a9;
+    font-size: 12px;
+    border-bottom: 1px solid #edf0f4;
+}
+
+td {
+    padding: 16px 12px;
+    font-size: 13px;
+    border-bottom: 1px solid #f0f2f5;
+}
+
+.status {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.present {
+    background: #e2f7ec;
+    color: #20945b;
+}
+
+.absent {
+    background: #ffe8e8;
+    color: #d84a4a;
+}
+
+.pending {
+    background: #fff1dc;
+    color: #d18a24;
+}
+
+.view-btn {
+    background: #eaf2ff;
+    color: #2673ca;
+    border: none;
+    padding: 7px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* RESPONSIVE */
+
+@media(max-width:1100px) {
+    .stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media(max-width:700px) {
+    .sidebar {
+        width: 68px;
+        padding: 20px 8px;
+    }
+
+    .logo {
+        padding: 5px 5px 30px;
+    }
+
+    .logo h2,
+    .menu a span,
+    .menu-title {
+        display: none;
+    }
+
+    .menu a {
+        justify-content: center;
+        padding: 15px 5px;
+    }
+
+    .menu i {
+        font-size: 18px;
+    }
+
+    .main {
+        margin-left: 68px;
+        padding: 18px 12px;
+    }
+
+    .stats {
+        gap: 10px;
+    }
+
+    .card {
+        padding: 14px;
+    }
+
+    .card h3 {
+        font-size: 22px;
+    }
+
+    .topbar h2 {
+        font-size: 19px;
+    }
+
+    .profile-info {
+        display: none;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+
+<aside class="sidebar">
+
+    <div class="logo">
+        <img src="{{ url_for('static', filename='logo.png') }}"
+             alt="Logo">
+        <h2>WORK FORCE</h2>
+    </div>
+
+    <div class="menu-title">MAIN MENU</div>
+
+    <nav class="menu">
+
+        <a href="{{ url_for('admin_dashboard') }}" class="active">
+            <i class="fa-solid fa-chart-pie"></i>
+            <span>Dashboard</span>
+        </a>
+
+        <a href="{{ url_for('employees') }}">
+            <i class="fa-solid fa-users"></i>
+            <span>Employees</span>
+        </a>
+
+        <a href="{{ url_for('attendance') }}">
+            <i class="fa-solid fa-calendar-check"></i>
+            <span>Attendance</span>
+        </a>
+
+        <a href="{{ url_for('leave_management') }}">
+            <i class="fa-solid fa-envelope-open-text"></i>
+            <span>Leave Management</span>
+        </a>
+
+        <div class="menu-title">LOCATION</div>
+
+        <a href="{{ url_for('live_location') }}">
+            <i class="fa-solid fa-location-dot"></i>
+            <span>Live Location</span>
+        </a>
+
+        <a href="{{ url_for('location_history') }}">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span>Location History</span>
+        </a>
+
+        <div class="menu-title">MANAGEMENT</div>
+
+        <a href="{{ url_for('reports') }}">
+            <i class="fa-solid fa-file-chart-column"></i>
+            <span>Reports</span>
+        </a>
+
+        <a href="{{ url_for('settings') }}">
+            <i class="fa-solid fa-gear"></i>
+            <span>Settings</span>
+        </a>
+
+        <a href="{{ url_for('logout') }}">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span>Logout</span>
+        </a>
+
+    </nav>
+
+</aside>
+
+<!-- MAIN CONTENT -->
+
+<main class="main">
+
+    <!-- TOPBAR -->
+
+    <header class="topbar">
+
+        <div>
+            <h2>Dashboard Overview</h2>
+            <p>Welcome back, Admin. Here's your workforce summary.</p>
+        </div>
+
+        <div class="profile">
+
+            <div class="profile-icon">
+                <i class="fa-solid fa-user-shield"></i>
+            </div>
+
+            <div class="profile-info">
+                <h4>Administrator</h4>
+                <span>Super Admin</span>
+            </div>
+
+        </div>
+
+    </header>
+
+    <!-- STATISTICS -->
+
+    <section class="stats">
+
+        <div class="card">
+            <div class="stat-top">
+                <p>Total Employees</p>
+                <div class="stat-icon blue">
+                    <i class="fa-solid fa-users"></i>
+                </div>
+            </div>
+            <h3>{{ total_employees|default(120) }}</h3>
+            <p>Registered employees</p>
+        </div>
+
+        <div class="card">
+            <div class="stat-top">
+                <p>Present Today</p>
+                <div class="stat-icon green">
+                    <i class="fa-solid fa-user-check"></i>
+                </div>
+            </div>
+            <h3>{{ present_today|default(92) }}</h3>
+            <p>Employees present</p>
+        </div>
+
+        <div class="card">
+            <div class="stat-top">
+                <p>Absent Today</p>
+                <div class="stat-icon red">
+                    <i class="fa-solid fa-user-xmark"></i>
+                </div>
+            </div>
+            <h3>{{ absent_today|default(13) }}</h3>
+            <p>Employees absent</p>
+        </div>
+
+        <div class="card">
+            <div class="stat-top">
+                <p>Pending Leaves</p>
+                <div class="stat-icon orange">
+                    <i class="fa-solid fa-calendar-minus"></i>
+                </div>
+            </div>
+            <h3>{{ pending_leaves|default(8) }}</h3>
+            <p>Awaiting approval</p>
+        </div>
+
+    </section>
+
+    <!-- CHART AND LOCATION -->
+
+    <section class="dashboard-grid">
+
+        <div class="section-card">
+
+            <div class="section-heading">
+                <h3>Attendance Analytics</h3>
+                <span>Weekly Overview</span>
+            </div>
+
+            <canvas id="attendanceChart"></canvas>
+
+        </div>
+
+        <div class="section-card">
+
+            <div class="section-heading">
+                <h3>Location Overview</h3>
+                <span>Map Preview</span>
+            </div>
+
+            <div class="map-box">
+
+                <iframe
+                    src="https://www.openstreetmap.org/export/embed.html?bbox=76.5%2C10.5%2C80.5%2C13.5&layer=mapnik"
+                    loading="lazy">
+                </iframe>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <!-- EMPLOYEE TABLE -->
+
+    <section class="table-card">
+
+        <div class="section-heading">
+            <h3>Recent Employee Attendance</h3>
+            <span>Today's Activity</span>
+        </div>
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>EMPLOYEE ID</th>
+                    <th>EMPLOYEE NAME</th>
+                    <th>DEPARTMENT</th>
+                    <th>CHECK IN</th>
+                    <th>STATUS</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+            {% for employee in recent_employees|default([]) %}
+
+                <tr>
+                    <td>{{ employee.employee_id }}</td>
+                    <td>{{ employee.name }}</td>
+                    <td>{{ employee.department }}</td>
+                    <td>{{ employee.check_in }}</td>
+                    <td>
+                        {% if employee.status == 'Present' %}
+                            <span class="status present">Present</span>
+                        {% else %}
+                            <span class="status absent">Absent</span>
+                        {% endif %}
+                    </td>
+                </tr>
+
+            {% else %}
+
+                <tr>
+                    <td>WF001</td>
+                    <td>Employee One</td>
+                    <td>Production</td>
+                    <td>09:00 AM</td>
+                    <td><span class="status present">Present</span></td>
+                </tr>
+
+                <tr>
+                    <td>WF002</td>
+                    <td>Employee Two</td>
+                    <td>Management</td>
+                    <td>--</td>
+                    <td><span class="status absent">Absent</span></td>
+                </tr>
+
+                <tr>
+                    <td>WF003</td>
+                    <td>Employee Three</td>
+                    <td>Quality</td>
+                    <td>09:15 AM</td>
+                    <td><span class="status present">Present</span></td>
+                </tr>
+
+            {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </section>
+
+</main>
+
+<script>
+
+const ctx = document.getElementById('attendanceChart');
+
+new Chart(ctx, {
+
+    type: 'line',
+
+    data: {
+
+        labels: ['Monday', 'Tuesday', 'Wednesday',
+                 'Thursday', 'Friday', 'Saturday'],
+
+        datasets: [
+
+            {
+                label: 'Present',
+                data: [85, 92, 88, 95, 90, 96],
+                borderColor: '#2879dc',
+                backgroundColor: 'rgba(40,121,220,0.1)',
+                fill: true,
+                tension: 0.4
+            },
+
+            {
+                label: 'Absent',
+                data: [15, 8, 12, 5, 10, 4],
+                borderColor: '#ed8c36',
+                backgroundColor: 'rgba(237,140,54,0.08)',
+                fill: true,
+                tension: 0.4
+            }
+
+        ]
+
+    },
+
+    options: {
+
+        responsive: true,
+
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        },
+
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>
