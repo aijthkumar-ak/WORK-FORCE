@@ -1,16 +1,20 @@
 import os
-import sqlite3
+import psycopg2
+from psycopg2.extras import DictCursor
 from functools import wraps
 from datetime import datetime, date
+
 from flask import (
     Flask, render_template, request,
     redirect, url_for, session, flash,
-    abort, jsonify
+    abort, jsonify, render_template_string
 )
+
 from werkzeug.security import (
     generate_password_hash,
     check_password_hash
 )
+
 
 # =====================================
 # APPLICATION CONFIGURATION
@@ -22,9 +26,7 @@ app.secret_key = os.environ.get(
     "SECRET_KEY", "change-this-secret-key"
 )
 
-DATABASE = os.environ.get(
-    "DATABASE_PATH", "workforce.db"
-)
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 app.config["PERMANENT_SESSION_LIFETIME"] = 86400
 
@@ -33,13 +35,41 @@ app.config["PERMANENT_SESSION_LIFETIME"] = 86400
 # DATABASE CONNECTION
 # =====================================
 
+class DatabaseConnection:
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, params=None):
+
+        cursor = self.connection.cursor(
+            cursor_factory=DictCursor
+        )
+
+        cursor.execute(query, params or ())
+
+        return cursor
+
+    def commit(self):
+        self.connection.commit()
+
+    def close(self):
+        self.connection.close()
+
+
 def get_db():
 
-    conn = sqlite3.connect(DATABASE)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL environment variable is missing."
+        )
 
-    return conn
+    connection = psycopg2.connect(
+        DATABASE_URL,
+        sslmode="require"
+    )
+
+    return DatabaseConnection(connection)
 
 
 # =====================================
@@ -50,97 +80,62 @@ def init_db():
 
     conn = get_db()
 
-    conn.executescript("""
-
-    CREATE TABLE IF NOT EXISTS users (
-
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-        user_id TEXT UNIQUE NOT NULL,
-
-        name TEXT NOT NULL,
-
-        password TEXT NOT NULL,
-
-        role TEXT NOT NULL,
-
-        mobile TEXT,
-
-        department TEXT,
-
-        active INTEGER DEFAULT 1,
-
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
-
-    );
-
-
-    CREATE TABLE IF NOT EXISTS attendance (
-
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-        user_id TEXT NOT NULL,
-
-        date TEXT NOT NULL,
-
-        check_in TEXT,
-
-        check_out TEXT,
-
-        status TEXT DEFAULT 'Present',
-
-        UNIQUE(user_id, date),
-
-        FOREIGN KEY(user_id)
-        REFERENCES users(user_id)
-
-    );
-
-
-    CREATE TABLE IF NOT EXISTS leaves (
-
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-        user_id TEXT NOT NULL,
-
-        leave_type TEXT,
-
-        start_date TEXT,
-
-        end_date TEXT,
-
-        reason TEXT,
-
-        status TEXT DEFAULT 'Pending',
-
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-
-        FOREIGN KEY(user_id)
-        REFERENCES users(user_id)
-
-    );
-
-
-    CREATE TABLE IF NOT EXISTS locations (
-
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-        user_id TEXT NOT NULL,
-
-        latitude REAL,
-
-        longitude REAL,
-
-        recorded_at TEXT DEFAULT CURRENT_TIMESTAMP,
-
-        FOREIGN KEY(user_id)
-        REFERENCES users(user_id)
-
-    );
-
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            user_id VARCHAR(100) UNIQUE NOT NULL,
+            name VARCHAR(150) NOT NULL,
+            password TEXT NOT NULL,
+            role VARCHAR(20) NOT NULL,
+            mobile VARCHAR(20),
+            department VARCHAR(100),
+            active INTEGER DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
     """)
 
-    # Create default admin account if it does not exist.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS attendance (
+            id SERIAL PRIMARY KEY,
+            user_id VARCHAR(100) NOT NULL,
+            date DATE NOT NULL,
+            check_in VARCHAR(20),
+            check_out VARCHAR(20),
+            status VARCHAR(20) DEFAULT 'Present',
+            UNIQUE(user_id, date),
+            FOREIGN KEY(user_id)
+                REFERENCES users(user_id)
+        )
+    """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS leaves (
+            id SERIAL PRIMARY KEY,
+            user_id VARCHAR(100) NOT NULL,
+            leave_type VARCHAR(50),
+            start_date DATE,
+            end_date DATE,
+            reason TEXT,
+            status VARCHAR(20) DEFAULT 'Pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id)
+                REFERENCES users(user_id)
+        )
+    """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS locations (
+            id SERIAL PRIMARY KEY,
+            user_id VARCHAR(100) NOT NULL,
+            latitude DOUBLE PRECISION,
+            longitude DOUBLE PRECISION,
+            recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id)
+                REFERENCES users(user_id)
+        )
+    """)
+
+    # Default Admin
 
     admin_id = os.environ.get("ADMIN_ID", "admin")
 
@@ -149,18 +144,16 @@ def init_db():
     )
 
     existing = conn.execute(
-        "SELECT id FROM users WHERE user_id=?",
+        "SELECT id FROM users WHERE user_id=%s",
         (admin_id,)
     ).fetchone()
 
     if not existing:
 
         conn.execute("""
-
             INSERT INTO users
             (user_id, name, password, role, department)
-            VALUES (?, ?, ?, ?, ?)
-
+            VALUES (%s, %s, %s, %s, %s)
         """, (
             admin_id,
             "Administrator",
@@ -250,10 +243,8 @@ def login_post():
     conn = get_db()
 
     user = conn.execute("""
-
         SELECT * FROM users
-        WHERE user_id=? AND active=1
-
+        WHERE user_id=%s AND active=1
     """, (user_id,)).fetchone()
 
     conn.close()
@@ -263,24 +254,16 @@ def login_post():
     ):
 
         session.clear()
-
         session.permanent = True
 
         session["user_id"] = user["user_id"]
-
         session["name"] = user["name"]
-
         session["role"] = user["role"]
 
         if user["role"] == "admin":
+            return redirect(url_for("admin_dashboard"))
 
-            return redirect(
-                url_for("admin_dashboard")
-            )
-
-        return redirect(
-            url_for("employee_dashboard")
-        )
+        return redirect(url_for("employee_dashboard"))
 
     flash("Invalid ID or Password", "error")
 
@@ -300,24 +283,18 @@ def admin_dashboard():
     today = date.today().isoformat()
 
     total_employees = conn.execute("""
-
         SELECT COUNT(*) FROM users
         WHERE role='employee'
-
     """).fetchone()[0]
 
     active_employees = conn.execute("""
-
         SELECT COUNT(*) FROM users
         WHERE role='employee' AND active=1
-
     """).fetchone()[0]
 
     present_today = conn.execute("""
-
         SELECT COUNT(*) FROM attendance
-        WHERE date=? AND status='Present'
-
+        WHERE date=%s AND status='Present'
     """, (today,)).fetchone()[0]
 
     absent_today = max(
@@ -325,14 +302,11 @@ def admin_dashboard():
     )
 
     pending_leaves = conn.execute("""
-
         SELECT COUNT(*) FROM leaves
         WHERE status='Pending'
-
     """).fetchone()[0]
 
     recent_employees = conn.execute("""
-
         SELECT
             u.user_id AS employee_id,
             u.name,
@@ -344,34 +318,25 @@ def admin_dashboard():
 
         LEFT JOIN attendance a
         ON u.user_id = a.user_id
-        AND a.date = ?
+        AND a.date = %s
 
         WHERE u.role='employee'
 
         ORDER BY u.name
 
         LIMIT 10
-
     """, (today,)).fetchall()
 
     conn.close()
 
     return render_template(
-
         "admin_dashboard.html",
-
         total_employees=total_employees,
-
         active_employees=active_employees,
-
         present_today=present_today,
-
         absent_today=absent_today,
-
         pending_leaves=pending_leaves,
-
         recent_employees=recent_employees
-
     )
 
 
@@ -387,47 +352,55 @@ def employee_dashboard():
 
     today = date.today().isoformat()
 
-    month = date.today().strftime("%Y-%m")
+    month_start = date.today().replace(day=1).isoformat()
+
+    next_month = (
+        date.today().replace(day=28)
+        .replace(day=1)
+    )
+
+    if date.today().month == 12:
+        next_month = date(date.today().year + 1, 1, 1)
+    else:
+        next_month = date(date.today().year, date.today().month + 1, 1)
+
+    next_month_start = next_month.isoformat()
 
     conn = get_db()
 
     present_days = conn.execute("""
-
         SELECT COUNT(*) FROM attendance
-
-        WHERE user_id=?
-        AND date LIKE ?
+        WHERE user_id=%s
+        AND date >= %s AND date < %s
         AND status='Present'
-
-    """, (user_id, month + "%")).fetchone()[0]
+    """, (
+        user_id,
+        month_start,
+        next_month_start
+    )).fetchone()[0]
 
     absent_days = conn.execute("""
-
         SELECT COUNT(*) FROM attendance
-
-        WHERE user_id=?
-        AND date LIKE ?
+        WHERE user_id=%s
+        AND date >= %s AND date < %s
         AND status='Absent'
-
-    """, (user_id, month + "%")).fetchone()[0]
+    """, (
+        user_id,
+        month_start,
+        next_month_start
+    )).fetchone()[0]
 
     pending_requests = conn.execute("""
-
         SELECT COUNT(*) FROM leaves
-
-        WHERE user_id=?
+        WHERE user_id=%s
         AND status='Pending'
-
     """, (user_id,)).fetchone()[0]
 
     leave_balance = 8
 
     today_record = conn.execute("""
-
         SELECT * FROM attendance
-
-        WHERE user_id=? AND date=?
-
+        WHERE user_id=%s AND date=%s
     """, (user_id, today)).fetchone()
 
     if today_record:
@@ -447,51 +420,31 @@ def employee_dashboard():
         check_out_time = "--:--"
 
     recent_leaves = conn.execute("""
-
         SELECT * FROM leaves
-
-        WHERE user_id=?
-
+        WHERE user_id=%s
         ORDER BY id DESC LIMIT 5
-
     """, (user_id,)).fetchall()
 
     attendance_history = conn.execute("""
-
         SELECT * FROM attendance
-
-        WHERE user_id=?
-
+        WHERE user_id=%s
         ORDER BY date DESC LIMIT 10
-
     """, (user_id,)).fetchall()
 
     conn.close()
 
     return render_template(
-
         "employee_dashboard.html",
-
         employee_name=session.get("name"),
-
         present_days=present_days,
-
         absent_days=absent_days,
-
         leave_balance=leave_balance,
-
         pending_requests=pending_requests,
-
         today_status=today_status,
-
         check_in_time=check_in_time,
-
         check_out_time=check_out_time,
-
         recent_leaves=recent_leaves,
-
         attendance_history=attendance_history
-
     )
 
 
@@ -526,12 +479,9 @@ def employees():
             try:
 
                 conn.execute("""
-
                     INSERT INTO users
                     (user_id, name, password, role, mobile, department)
-
-                    VALUES (?, ?, ?, 'employee', ?, ?)
-
+                    VALUES (%s, %s, %s, 'employee', %s, %s)
                 """, (
                     user_id,
                     name,
@@ -544,30 +494,24 @@ def employees():
 
                 flash("Employee added successfully.", "success")
 
-            except sqlite3.IntegrityError:
+            except psycopg2.IntegrityError:
+
+                conn.connection.rollback()
 
                 flash("Employee ID already exists.", "error")
 
     employee_list = conn.execute("""
-
         SELECT user_id, name, mobile, department, active
-
         FROM users
-
         WHERE role='employee'
-
         ORDER BY id DESC
-
     """).fetchall()
 
     conn.close()
 
     return render_template_string_page(
-
         "Employees",
-
         employee_list
-
     )
 
 
@@ -582,13 +526,9 @@ def toggle_employee(user_id):
     conn = get_db()
 
     conn.execute("""
-
         UPDATE users
-
         SET active = CASE WHEN active=1 THEN 0 ELSE 1 END
-
-        WHERE user_id=? AND role='employee'
-
+        WHERE user_id=%s AND role='employee'
     """, (user_id,))
 
     conn.commit()
@@ -610,20 +550,14 @@ def attendance():
     conn = get_db()
 
     records = conn.execute("""
-
         SELECT
             a.*,
             u.name
-
         FROM attendance a
-
         JOIN users u
         ON a.user_id=u.user_id
-
         ORDER BY a.date DESC
-
         LIMIT 100
-
     """).fetchall()
 
     conn.close()
@@ -651,11 +585,8 @@ def check_in():
     conn = get_db()
 
     existing = conn.execute("""
-
         SELECT id FROM attendance
-
-        WHERE user_id=? AND date=?
-
+        WHERE user_id=%s AND date=%s
     """, (user_id, today)).fetchone()
 
     if existing:
@@ -665,12 +596,9 @@ def check_in():
     else:
 
         conn.execute("""
-
             INSERT INTO attendance
             (user_id, date, check_in, status)
-
-            VALUES (?, ?, ?, 'Present')
-
+            VALUES (%s, %s, %s, 'Present')
         """, (user_id, today, current_time))
 
         conn.commit()
@@ -699,23 +627,16 @@ def check_out():
     conn = get_db()
 
     record = conn.execute("""
-
         SELECT * FROM attendance
-
-        WHERE user_id=? AND date=?
-
+        WHERE user_id=%s AND date=%s
     """, (user_id, today)).fetchone()
 
     if record and not record["check_out"]:
 
         conn.execute("""
-
             UPDATE attendance
-
-            SET check_out=?
-
-            WHERE user_id=? AND date=?
-
+            SET check_out=%s
+            WHERE user_id=%s AND date=%s
         """, (current_time, user_id, today))
 
         conn.commit()
@@ -742,13 +663,9 @@ def my_attendance():
     conn = get_db()
 
     records = conn.execute("""
-
         SELECT * FROM attendance
-
-        WHERE user_id=?
-
+        WHERE user_id=%s
         ORDER BY date DESC
-
     """, (session["user_id"],)).fetchall()
 
     conn.close()
@@ -795,14 +712,10 @@ def apply_leave():
             conn = get_db()
 
             conn.execute("""
-
                 INSERT INTO leaves
-
                 (user_id, leave_type, start_date,
                  end_date, reason, status)
-
-                VALUES (?, ?, ?, ?, ?, 'Pending')
-
+                VALUES (%s, %s, %s, %s, %s, 'Pending')
             """, (
                 session["user_id"],
                 leave_type,
@@ -834,13 +747,9 @@ def leave_history():
     conn = get_db()
 
     records = conn.execute("""
-
         SELECT * FROM leaves
-
-        WHERE user_id=?
-
+        WHERE user_id=%s
         ORDER BY id DESC
-
     """, (session["user_id"],)).fetchall()
 
     conn.close()
@@ -862,18 +771,13 @@ def leave_management():
     conn = get_db()
 
     leaves = conn.execute("""
-
         SELECT
             l.*,
             u.name
-
         FROM leaves l
-
         JOIN users u
         ON l.user_id=u.user_id
-
         ORDER BY l.id DESC
-
     """).fetchall()
 
     conn.close()
@@ -903,15 +807,10 @@ def update_leave(leave_id, action):
     conn = get_db()
 
     conn.execute("""
-
         UPDATE leaves
-
-        SET status=?
-
-        WHERE id=?
-
+        SET status=%s
+        WHERE id=%s
         AND status='Pending'
-
     """, (status, leave_id))
 
     conn.commit()
@@ -937,8 +836,6 @@ def live_location():
 
 # =====================================
 # LOCATION UPDATE
-# Employee location must only be collected
-# with explicit consent and permission.
 # =====================================
 
 @app.route("/api/location", methods=["POST"])
@@ -952,6 +849,7 @@ def update_location():
     longitude = data.get("longitude")
 
     if latitude is None or longitude is None:
+
         return jsonify({
             "error": "Location coordinates required"
         }), 400
@@ -959,12 +857,14 @@ def update_location():
     try:
 
         latitude = float(latitude)
+
         longitude = float(longitude)
 
         if not (
             -90 <= latitude <= 90
             and -180 <= longitude <= 180
         ):
+
             raise ValueError()
 
     except (ValueError, TypeError):
@@ -976,12 +876,9 @@ def update_location():
     conn = get_db()
 
     conn.execute("""
-
         INSERT INTO locations
         (user_id, latitude, longitude)
-
-        VALUES (?, ?, ?)
-
+        VALUES (%s, %s, %s)
     """, (
         session["user_id"],
         latitude,
@@ -1007,20 +904,14 @@ def location_history():
     conn = get_db()
 
     records = conn.execute("""
-
         SELECT
             l.*,
             u.name
-
         FROM locations l
-
         JOIN users u
         ON l.user_id=u.user_id
-
         ORDER BY l.id DESC
-
         LIMIT 200
-
     """).fetchall()
 
     conn.close()
@@ -1042,21 +933,16 @@ def reports():
     conn = get_db()
 
     records = conn.execute("""
-
         SELECT
             u.user_id,
             u.name,
             COUNT(a.id) AS attendance_days
-
         FROM users u
-
         LEFT JOIN attendance a
         ON u.user_id=a.user_id
-
         WHERE u.role='employee'
-
         GROUP BY u.user_id
-
+        ORDER BY u.name
     """).fetchall()
 
     conn.close()
@@ -1091,13 +977,9 @@ def my_profile():
     conn = get_db()
 
     employee = conn.execute("""
-
         SELECT user_id, name, mobile, department
-
         FROM users
-
-        WHERE user_id=?
-
+        WHERE user_id=%s
     """, (session["user_id"],)).fetchone()
 
     conn.close()
@@ -1111,9 +993,6 @@ def my_profile():
 # =====================================
 # SIMPLE FALLBACK PAGES
 # =====================================
-
-from flask import render_template_string
-
 
 def render_template_string_page(title, records=None):
 
