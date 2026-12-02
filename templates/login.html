@@ -3,140 +3,247 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>Employee Login</title>
+<title>Work Force | Login</title>
 
 <style>
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: Arial, sans-serif;
+    font-family: 'Segoe UI', Arial, sans-serif;
 }
 
 body {
     min-height: 100vh;
+    background: #f4f6fa;
     display: flex;
-    justify-content: Right;
-    align-items: Right;
+    align-items: center;
+    justify-content: center;
+}
+
+.login-container {
+    width: 94%;
+    max-width: 1250px;
+    min-height: 650px;
+    display: flex;
+    background: white;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 15px 50px rgba(0,0,0,0.12);
+}
+
+/* LEFT IMAGE */
+
+.left-section {
+    width: 55%;
     background:
-      linear-gradient(rgba(5,15,30,.65), rgba(5,15,30,.75)),
-      url("{{ url_for('static', filename='background.jpg') }}");
-
-    background-size: cover;
-    background-position: center;
-    padding: 20px;
+        linear-gradient(rgba(5,20,40,.25), rgba(5,20,40,.45)),
+        url('/static/background.jpg') center/cover no-repeat;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    padding: 55px;
 }
 
-.login-box {
-    width: 100%;
-    max-width: 360px;
-    padding: 32px;
-    background: rgba(10,25,45,.85);
-    backdrop-filter: blur(75px);
-    border: 1px solid rgba(255,255,255,.15);
-    border-radius: 54px;
-}
-
-.logo {
-    display: block;
-    width: 65px;
-    height: 65px;
-    object-fit: contain;
-    margin: 0 auto 20px;
-}
-
-h2 {
+.left-content {
     color: white;
-    text-align: center;
-    font-size: 23px;
-    height: 65px;
-    margin-bottom: 7px;
 }
 
+.left-content h1 {
+    font-size: 43px;
+    font-weight: 700;
+    margin-bottom: 12px;
+}
 
+.left-content p {
+    font-size: 16px;
+    line-height: 1.7;
+    max-width: 420px;
+}
 
-label {
-    display: block;
-    color: #dce8f5;
-    font-size: 13px;
+/* RIGHT LOGIN */
+
+.right-section {
+    width: 45%;
+    padding: 65px 55px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+}
+
+.top-menu {
+    position: absolute;
+    top: 28px;
+    right: 35px;
+    font-size: 25px;
+    color: #26364d;
+    cursor: pointer;
+}
+
+.login-heading h2 {
+    font-size: 32px;
+    color: #172b4d;
     margin-bottom: 8px;
 }
 
-input {
-    width: 100%;
-    padding: 13px;
-    border: 1px solid #344c65;
-    background: rgba(0,0,0,.25);
-    border-radius: 7px;
-    color: white;
-    outline: none;
-    margin-bottom: 20px;
+.login-heading p {
+    color: #8490a3;
+    margin-bottom: 40px;
 }
 
-input:focus {
-    border-color: #00cfff;
+.form-group {
+    margin-bottom: 23px;
 }
 
-button {
-    width: 100%;
-    padding: 13px;
-    border: none;
-    border-radius: 7px;
-    background: #08bce9;
-    color: #06182b;
-    font-weight: bold;
-    cursor: pointer;
+.form-group label {
+    display: block;
     font-size: 14px;
+    font-weight: 600;
+    color: #35445c;
+    margin-bottom: 10px;
 }
 
-button:hover {
-    background: #38d5fa;
+.form-group input {
+    width: 100%;
+    height: 52px;
+    border: 1px solid #dce2eb;
+    border-radius: 9px;
+    padding: 0 16px;
+    outline: none;
+    font-size: 15px;
+    transition: .3s;
+}
+
+.form-group input:focus {
+    border-color: #1976d2;
+    box-shadow: 0 0 0 3px rgba(25,118,210,.1);
+}
+
+.login-options {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    margin: 5px 0 28px;
+    color: #68768a;
+}
+
+.login-options a {
+    text-decoration: none;
+    color: #1976d2;
+}
+
+.login-btn {
+    width: 100%;
+    height: 53px;
+    background: #173b68;
+    color: white;
+    border: none;
+    border-radius: 9px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .3s;
+}
+
+.login-btn:hover {
+    background: #24558e;
+    transform: translateY(-2px);
 }
 
 .footer {
     text-align: center;
-    color: #849db5;
-    font-size: 11px;
-    margin-top: 22px;
+    color: #a0a8b5;
+    font-size: 12px;
+    margin-top: 45px;
 }
 
+.error {
+    color: #dc3545;
+    margin-bottom: 15px;
+    font-size: 14px;
+}
+
+@media(max-width:768px) {
+    .login-container {
+        width: 100%;
+        min-height: 100vh;
+        border-radius: 0;
+    }
+
+    .left-section {
+        display: none;
+    }
+
+    .right-section {
+        width: 100%;
+        padding: 35px;
+    }
+}
 </style>
 </head>
 
 <body>
 
-<div class="login-box">
+<div class="login-container">
 
-    <img src="{{ url_for('static', filename='logo.png') }}"
-         class="logo" alt="Company Logo">
+    <div class="left-section">
+        <div class="left-content">
+            <h1>WORK FORCE</h1>
+            <p>
+                Smart Workforce Management System.
+                Manage employees, attendance and
+                operations in one professional platform.
+            </p>
+        </div>
+    </div>
 
-    <h2>WORK FORCE </h2>
+    <div class="right-section">
 
-    <p class="subtitle"></p>
+        <div class="top-menu">⋮</div>
 
-    <form action="/login" method="POST">
+        <div class="login-heading">
+            <h2>Welcome Back</h2>
+            <p>Sign in to access your workspace.</p>
+        </div>
 
-        <label>Employee ID</label>
+        <form action="/login" method="POST">
 
-        <input type="number"
-               name="employee_id"
-               placeholder="Enter Employee ID"
-               required>
+            <div class="form-group">
+                <label>Employee ID / Admin ID</label>
+                <input type="text"
+                       name="user_id"
+                       placeholder="Enter your ID"
+                       required>
+            </div>
 
-        <label>Password</label>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password"
+                       name="password"
+                       placeholder="Enter your password"
+                       required>
+            </div>
 
-        <input type="password"
-               name="password"
-               placeholder="Enter Password"
-               required>
+            <div class="login-options">
+                <label>
+                    <input type="checkbox" name="remember">
+                    Remember me
+                </label>
+                <a href="#">Forgot Password?</a>
+            </div>
 
-        <button type="submit">LOGIN</button>
+            <button type="submit" class="login-btn">
+                Sign In →
+            </button>
 
-    </form>
+        </form>
 
-    <div class="footer">
-        @ SYSMAC ENG
+        <div class="footer">
+            © 2026 WORK FORCE. All Rights Reserved.
+        </div>
+
     </div>
 
 </div>
