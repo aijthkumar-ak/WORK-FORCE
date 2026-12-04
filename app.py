@@ -143,7 +143,7 @@ def init_db():
         "ADMIN_PASSWORD", "Admin@123"
     )
 
-   existing = conn.execute(
+ existing = conn.execute(
     "SELECT id FROM users WHERE employee_id=%s",
     (admin_id,)
 ).fetchone()
