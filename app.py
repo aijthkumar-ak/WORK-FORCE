@@ -751,7 +751,7 @@ def attendance():
             u.name
         FROM attendance a
         JOIN users u
-        ON a.user_id=u.user_id
+        ON a.user_id::TEXT = u.user_id
         ORDER BY a.date DESC
         LIMIT 100
     """).fetchall()
