@@ -41,10 +41,13 @@ class DatabaseConnection:
         self.connection = connection
 
     def execute(self, query, params=None):
+
         cursor = self.connection.cursor(
             cursor_factory=DictCursor
         )
+
         cursor.execute(query, params or ())
+
         return cursor
 
     def commit(self):
@@ -128,7 +131,8 @@ def init_db():
 
     conn.execute("""
         ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ADD COLUMN IF NOT EXISTS created_at
+        TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     """)
 
     conn.execute("""
@@ -153,13 +157,17 @@ def init_db():
 
     conn.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS
-        users_user_id_unique_idx ON users(user_id)
+        users_user_id_unique_idx
+        ON users(user_id)
     """)
 
     conn.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS
-        users_employee_id_unique_idx ON users(employee_id)
+        users_employee_id_unique_idx
+        ON users(employee_id)
     """)
+
+    # ATTENDANCE TABLE
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS attendance (
@@ -174,6 +182,8 @@ def init_db():
                 REFERENCES users(user_id)
         )
     """)
+
+    # LEAVES TABLE
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS leaves (
@@ -190,6 +200,8 @@ def init_db():
         )
     """)
 
+    # LOCATIONS TABLE
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS locations (
             id SERIAL PRIMARY KEY,
@@ -202,26 +214,47 @@ def init_db():
         )
     """)
 
-    admin_id = os.environ.get("ADMIN_ID", "admin")
+    # =================================
+    # ADMIN ACCOUNT CREATION / UPDATE
+    # =================================
+
+    admin_id = os.environ.get(
+        "ADMIN_ID", "admin"
+    )
 
     admin_password = os.environ.get(
         "ADMIN_PASSWORD", "Admin@123"
     )
 
-    existing = conn.execute(
-        "SELECT id FROM users WHERE employee_id=%s",
-        (admin_id,)
-    ).fetchone()
+    hashed_password = generate_password_hash(
+        admin_password
+    )
 
-    if not existing:
+    existing = conn.execute("""
+        SELECT id FROM users
+        WHERE user_id=%s
+    """, (admin_id,)).fetchone()
 
-        hashed_password = generate_password_hash(
-            admin_password
-        )
+    if existing:
 
         conn.execute("""
-            INSERT INTO users
-            (
+            UPDATE users
+            SET password=%s,
+                password_hash=%s,
+                role='admin',
+                name='Administrator',
+                active=1
+            WHERE user_id=%s
+        """, (
+            hashed_password,
+            hashed_password,
+            admin_id
+        ))
+
+    else:
+
+        conn.execute("""
+            INSERT INTO users (
                 employee_id,
                 password_hash,
                 user_id,
@@ -231,15 +264,16 @@ def init_db():
                 department,
                 active
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 1)
+            VALUES (
+                %s, %s, %s, %s, %s,
+                'admin', 'Administration', 1
+            )
         """, (
             admin_id,
             hashed_password,
             admin_id,
             "Administrator",
-            hashed_password,
-            "admin",
-            "Administration"
+            hashed_password
         ))
 
     conn.commit()
@@ -320,32 +354,57 @@ def login_post():
         "user_id", ""
     ).strip()
 
-    password = request.form.get("password", "")
+    password = request.form.get(
+        "password", ""
+    )
+
+    if not user_id or not password:
+
+        flash("Enter ID and Password.", "error")
+
+        return redirect(url_for("login"))
 
     conn = get_db()
 
-    user = conn.execute("""
-        SELECT * FROM users
-        WHERE user_id=%s AND active=1
-    """, (user_id,)).fetchone()
+    try:
 
-    conn.close()
+        user = conn.execute("""
+            SELECT *
+            FROM users
+            WHERE user_id=%s AND active=1
+        """, (user_id,)).fetchone()
 
-    if user and check_password_hash(
-        user["password"], password
+    finally:
+
+        conn.close()
+
+    if (
+        user
+        and user["password_hash"]
+        and check_password_hash(
+            user["password_hash"], password
+        )
     ):
 
         session.clear()
+
         session.permanent = True
 
         session["user_id"] = user["user_id"]
+
         session["name"] = user["name"]
+
         session["role"] = user["role"]
 
         if user["role"] == "admin":
-            return redirect(url_for("admin_dashboard"))
 
-        return redirect(url_for("employee_dashboard"))
+            return redirect(
+                url_for("admin_dashboard")
+            )
+
+        return redirect(
+            url_for("employee_dashboard")
+        )
 
     flash("Invalid ID or Password", "error")
 
@@ -427,24 +486,29 @@ def employee_dashboard():
 
     user_id = session["user_id"]
 
-    today = date.today().isoformat()
+    today = date.today()
 
-    month_start = date.today().replace(
+    month_start = today.replace(
         day=1
     ).isoformat()
 
-    if date.today().month == 12:
+    if today.month == 12:
+
         next_month = date(
-            date.today().year + 1, 1, 1
+            today.year + 1, 1, 1
         )
+
     else:
+
         next_month = date(
-            date.today().year,
-            date.today().month + 1,
+            today.year,
+            today.month + 1,
             1
         )
 
     next_month_start = next_month.isoformat()
+
+    today = today.isoformat()
 
     conn = get_db()
 
@@ -498,7 +562,9 @@ def employee_dashboard():
     else:
 
         today_status = "Not Marked"
+
         check_in_time = "--:--"
+
         check_out_time = "--:--"
 
     recent_leaves = conn.execute("""
@@ -550,7 +616,9 @@ def employees():
             "name", ""
         ).strip()
 
-        password = request.form.get("password", "")
+        password = request.form.get(
+            "password", ""
+        )
 
         mobile = request.form.get(
             "mobile", ""
@@ -588,8 +656,10 @@ def employees():
                         department,
                         active
                     )
-                    VALUES (%s, %s, %s, %s, %s,
-                            'employee', %s, %s, 1)
+                    VALUES (
+                        %s, %s, %s, %s, %s,
+                        'employee', %s, %s, 1
+                    )
                 """, (
                     user_id,
                     hashed_password,
@@ -654,6 +724,7 @@ def toggle_employee(user_id):
     """, (user_id,))
 
     conn.commit()
+
     conn.close()
 
     flash(
@@ -743,7 +814,9 @@ def check_in():
 
     conn.close()
 
-    return redirect(url_for("employee_dashboard"))
+    return redirect(
+        url_for("employee_dashboard")
+    )
 
 
 # =====================================
@@ -796,7 +869,9 @@ def check_out():
 
     conn.close()
 
-    return redirect(url_for("employee_dashboard"))
+    return redirect(
+        url_for("employee_dashboard")
+    )
 
 
 # =====================================
@@ -837,8 +912,11 @@ def apply_leave():
     if request.method == "POST":
 
         leave_type = request.form.get("leave_type")
+
         start_date = request.form.get("start_date")
+
         end_date = request.form.get("end_date")
+
         reason = request.form.get("reason")
 
         if not all([
@@ -884,6 +962,7 @@ def apply_leave():
             ))
 
             conn.commit()
+
             conn.close()
 
             flash(
@@ -981,6 +1060,7 @@ def update_leave(leave_id, action):
     """, (status, leave_id))
 
     conn.commit()
+
     conn.close()
 
     flash(
@@ -1007,7 +1087,7 @@ def live_location():
 
 
 # =====================================
-# LOCATION UPDATE
+# LOCATION UPDATE API
 # =====================================
 
 @app.route(
@@ -1020,6 +1100,7 @@ def update_location():
     data = request.get_json(silent=True) or {}
 
     latitude = data.get("latitude")
+
     longitude = data.get("longitude")
 
     if latitude is None or longitude is None:
@@ -1031,12 +1112,14 @@ def update_location():
     try:
 
         latitude = float(latitude)
+
         longitude = float(longitude)
 
         if not (
             -90 <= latitude <= 90
             and -180 <= longitude <= 180
         ):
+
             raise ValueError()
 
     except (ValueError, TypeError):
@@ -1058,6 +1141,7 @@ def update_location():
     ))
 
     conn.commit()
+
     conn.close()
 
     return jsonify({
@@ -1113,7 +1197,7 @@ def reports():
         LEFT JOIN attendance a
         ON u.user_id=a.user_id
         WHERE u.role='employee'
-        GROUP BY u.user_id
+        GROUP BY u.user_id, u.name
         ORDER BY u.name
     """).fetchall()
 
@@ -1293,7 +1377,9 @@ def render_template_string_page(
     <tr>
 
         <td>{{ e.user_id }}</td>
+
         <td>{{ e.name }}</td>
+
         <td>{{ e.department }}</td>
 
         <td>
@@ -1326,8 +1412,11 @@ def render_template_string_page(
         <select name="leave_type" required>
 
             <option value="">Select Leave Type</option>
+
             <option>Casual Leave</option>
+
             <option>Sick Leave</option>
+
             <option>Personal Leave</option>
 
         </select>
@@ -1369,9 +1458,13 @@ def render_template_string_page(
     <tr>
 
         <td>{{ l.name }}</td>
+
         <td>{{ l.leave_type }}</td>
+
         <td>{{ l.start_date }} - {{ l.end_date }}</td>
+
         <td>{{ l.reason }}</td>
+
         <td>{{ l.status }}</td>
 
         <td>
@@ -1411,8 +1504,11 @@ def render_template_string_page(
         {% if records %}
 
         <p>Employee ID: {{ records.user_id }}</p>
+
         <p>Name: {{ records.name }}</p>
+
         <p>Mobile: {{ records.mobile }}</p>
+
         <p>Department: {{ records.department }}</p>
 
         {% endif %}
