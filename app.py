@@ -1,13 +1,15 @@
 import os
+import time
 import psycopg2
-from psycopg2.extras import DictCursor
-from functools import wraps
+import psycopg2.extras
+
 from datetime import datetime, date
+from zoneinfo import ZoneInfo
+from functools import wraps
 
 from flask import (
-    Flask, render_template, request,
-    redirect, url_for, session, flash,
-    abort, jsonify, render_template_string
+    Flask, render_template, request, redirect,
+    url_for, session, flash, jsonify, abort
 )
 
 from werkzeug.security import (
@@ -16,273 +18,210 @@ from werkzeug.security import (
 )
 
 
-# =====================================
-# APPLICATION CONFIGURATION
-# =====================================
+# =========================================
+# APP CONFIGURATION
+# =========================================
 
 app = Flask(__name__)
 
-app.secret_key = os.environ.get(
-    "SECRET_KEY", "change-this-secret-key"
+app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key")
+
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=True,
+    PERMANENT_SESSION_LIFETIME=86400
 )
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
-app.config["PERMANENT_SESSION_LIFETIME"] = 86400
+ADMIN_ID = os.environ.get("ADMIN_ID", "admin")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Admin@123")
+
+IST = ZoneInfo("Asia/Kolkata")
 
 
-# =====================================
+# =========================================
 # DATABASE CONNECTION
-# =====================================
-
-class DatabaseConnection:
-
-    def __init__(self, connection):
-        self.connection = connection
-
-    def execute(self, query, params=None):
-
-        cursor = self.connection.cursor(
-            cursor_factory=DictCursor
-        )
-
-        cursor.execute(query, params or ())
-
-        return cursor
-
-    def commit(self):
-        self.connection.commit()
-
-    def close(self):
-        self.connection.close()
-
+# =========================================
 
 def get_db():
-
     if not DATABASE_URL:
-        raise RuntimeError(
-            "DATABASE_URL environment variable is missing."
-        )
+        raise RuntimeError("DATABASE_URL environment variable is missing")
 
-    connection = psycopg2.connect(
+    return psycopg2.connect(
         DATABASE_URL,
+        cursor_factory=psycopg2.extras.RealDictCursor,
         sslmode="require"
     )
 
-    return DatabaseConnection(connection)
+
+def db_execute(query, params=None, fetchone=False, fetchall=False):
+    conn = get_db()
+
+    try:
+        cur = conn.cursor()
+        cur.execute(query, params or ())
+
+        result = None
+
+        if fetchone:
+            result = cur.fetchone()
+
+        elif fetchall:
+            result = cur.fetchall()
+
+        conn.commit()
+        return result
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
 
 
-# =====================================
+# =========================================
 # DATABASE INITIALIZATION
-# =====================================
+# =========================================
 
 def init_db():
 
     conn = get_db()
 
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id SERIAL PRIMARY KEY,
-            user_id VARCHAR(100) UNIQUE NOT NULL,
-            name VARCHAR(150) NOT NULL,
-            password TEXT NOT NULL,
-            role VARCHAR(20) NOT NULL,
-            mobile VARCHAR(20),
-            department VARCHAR(100),
-            active INTEGER DEFAULT 1,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+    try:
+        cur = conn.cursor()
 
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS employee_id VARCHAR(100)
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS password_hash TEXT
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS user_id VARCHAR(100)
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS password TEXT
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'employee'
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS department VARCHAR(100)
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS active INTEGER DEFAULT 1
-    """)
-
-    conn.execute("""
-        ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS created_at
-        TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    """)
-
-    conn.execute("""
-        UPDATE users
-        SET user_id = COALESCE(user_id, employee_id)
-    """)
-
-    conn.execute("""
-        UPDATE users
-        SET employee_id = COALESCE(employee_id, user_id)
-    """)
-
-    conn.execute("""
-        UPDATE users
-        SET password = COALESCE(password, password_hash)
-    """)
-
-    conn.execute("""
-        UPDATE users
-        SET password_hash = COALESCE(password_hash, password)
-    """)
-
-    conn.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS
-        users_user_id_unique_idx
-        ON users(user_id)
-    """)
-
-    conn.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS
-        users_employee_id_unique_idx
-        ON users(employee_id)
-    """)
-
-    # ATTENDANCE TABLE
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS attendance (
-            id SERIAL PRIMARY KEY,
-            user_id VARCHAR(100) NOT NULL,
-            date DATE NOT NULL,
-            check_in VARCHAR(20),
-            check_out VARCHAR(20),
-            status VARCHAR(20) DEFAULT 'Present',
-            UNIQUE(user_id, date),
-            FOREIGN KEY(user_id)
-                REFERENCES users(user_id)
-        )
-    """)
-
-    # LEAVES TABLE
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS leaves (
-            id SERIAL PRIMARY KEY,
-            user_id VARCHAR(100) NOT NULL,
-            leave_type VARCHAR(50),
-            start_date DATE,
-            end_date DATE,
-            reason TEXT,
-            status VARCHAR(20) DEFAULT 'Pending',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(user_id)
-                REFERENCES users(user_id)
-        )
-    """)
-
-    # LOCATIONS TABLE
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS locations (
-            id SERIAL PRIMARY KEY,
-            user_id VARCHAR(100) NOT NULL,
-            latitude DOUBLE PRECISION,
-            longitude DOUBLE PRECISION,
-            recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(user_id)
-                REFERENCES users(user_id)
-        )
-    """)
-
-    # =================================
-    # ADMIN ACCOUNT CREATION / UPDATE
-    # =================================
-
-    admin_id = os.environ.get(
-        "ADMIN_ID", "admin"
-    )
-
-    admin_password = os.environ.get(
-        "ADMIN_PASSWORD", "Admin@123"
-    )
-
-    hashed_password = generate_password_hash(
-        admin_password
-    )
-
-    existing = conn.execute("""
-        SELECT id FROM users
-        WHERE user_id=%s
-    """, (admin_id,)).fetchone()
-
-    if existing:
-
-        conn.execute("""
-            UPDATE users
-            SET password=%s,
-                password_hash=%s,
-                role='admin',
-                name='Administrator',
-                active=1
-            WHERE user_id=%s
-        """, (
-            hashed_password,
-            hashed_password,
-            admin_id
-        ))
-
-    else:
-
-        conn.execute("""
-            INSERT INTO users (
-                employee_id,
-                password_hash,
-                user_id,
-                name,
-                password,
-                role,
-                department,
-                active
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR(100) UNIQUE NOT NULL,
+                name VARCHAR(150) NOT NULL,
+                password TEXT NOT NULL,
+                role VARCHAR(30) NOT NULL DEFAULT 'employee',
+                mobile VARCHAR(30),
+                department VARCHAR(100),
+                active BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
-            VALUES (
-                %s, %s, %s, %s, %s,
-                'admin', 'Administration', 1
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS attendance (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR(100) NOT NULL,
+                date DATE NOT NULL,
+                check_in TIMESTAMP,
+                check_out TIMESTAMP,
+                status VARCHAR(30) DEFAULT 'Present',
+                UNIQUE(user_id, date)
             )
-        """, (
-            admin_id,
-            hashed_password,
-            admin_id,
-            "Administrator",
-            hashed_password
-        ))
+        """)
 
-    conn.commit()
-    conn.close()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS leaves (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR(100) NOT NULL,
+                leave_type VARCHAR(100),
+                start_date DATE NOT NULL,
+                end_date DATE NOT NULL,
+                reason TEXT,
+                status VARCHAR(30) DEFAULT 'Pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS locations (
+                id SERIAL PRIMARY KEY,
+                user_id VARCHAR(100) NOT NULL,
+                latitude DOUBLE PRECISION NOT NULL,
+                longitude DOUBLE PRECISION NOT NULL,
+                recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Existing database compatibility
+
+        cur.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS mobile VARCHAR(30)
+        """)
+
+        cur.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS department VARCHAR(100)
+        """)
+
+        cur.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE
+        """)
+
+        cur.execute("""
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS created_at
+            TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        """)
+
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_locations_user_time
+            ON locations(user_id, recorded_at DESC)
+        """)
+
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_attendance_date
+            ON attendance(date)
+        """)
+
+        # Create default admin if not exists
+
+        cur.execute(
+            "SELECT id FROM users WHERE user_id = %s",
+            (ADMIN_ID,)
+        )
+
+        admin = cur.fetchone()
+
+        if not admin:
+
+            cur.execute("""
+                INSERT INTO users
+                (user_id, name, password, role, active)
+                VALUES (%s, %s, %s, %s, TRUE)
+            """, (
+                ADMIN_ID,
+                "Administrator",
+                generate_password_hash(ADMIN_PASSWORD),
+                "admin"
+            ))
+
+        conn.commit()
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
 
 
-# =====================================
-# AUTHENTICATION DECORATORS
-# =====================================
+# =========================================
+# TIME
+# =========================================
+
+def current_time():
+    return datetime.now(IST).replace(tzinfo=None)
+
+
+def today_date():
+    return current_time().date()
+
+
+# =========================================
+# LOGIN DECORATORS
+# =========================================
 
 def login_required(func):
 
@@ -300,7 +239,6 @@ def login_required(func):
 def admin_required(func):
 
     @wraps(func)
-    @login_required
     def wrapper(*args, **kwargs):
 
         if session.get("role") != "admin":
@@ -314,7 +252,6 @@ def admin_required(func):
 def employee_required(func):
 
     @wraps(func)
-    @login_required
     def wrapper(*args, **kwargs):
 
         if session.get("role") != "employee":
@@ -325,129 +262,104 @@ def employee_required(func):
     return wrapper
 
 
-# =====================================
-# LOGIN PAGE
-# =====================================
+# =========================================
+# LOGIN
+# =========================================
 
-@app.route("/", methods=["GET"])
-@app.route("/login", methods=["GET"])
-def login():
+@app.route("/")
+def index():
 
-    if "user_id" in session:
+    if session.get("role") == "admin":
+        return redirect(url_for("admin_dashboard"))
 
-        if session.get("role") == "admin":
-            return redirect(url_for("admin_dashboard"))
-
+    if session.get("role") == "employee":
         return redirect(url_for("employee_dashboard"))
-
-    return render_template("login.html")
-
-
-# =====================================
-# LOGIN AUTHENTICATION
-# =====================================
-
-@app.route("/login", methods=["POST"])
-def login_post():
-
-    user_id = request.form.get(
-        "user_id", ""
-    ).strip()
-
-    password = request.form.get(
-        "password", ""
-    )
-
-    if not user_id or not password:
-
-        flash("Enter ID and Password.", "error")
-
-        return redirect(url_for("login"))
-
-    conn = get_db()
-
-    try:
-
-        user = conn.execute("""
-            SELECT *
-            FROM users
-            WHERE user_id=%s AND active=1
-        """, (user_id,)).fetchone()
-
-    finally:
-
-        conn.close()
-
-    if (
-        user
-        and user["password_hash"]
-        and check_password_hash(
-            user["password_hash"], password
-        )
-    ):
-
-        session.clear()
-
-        session.permanent = True
-
-        session["user_id"] = user["user_id"]
-
-        session["name"] = user["name"]
-
-        session["role"] = user["role"]
-
-        if user["role"] == "admin":
-
-            return redirect(
-                url_for("admin_dashboard")
-            )
-
-        return redirect(
-            url_for("employee_dashboard")
-        )
-
-    flash("Invalid ID or Password", "error")
 
     return redirect(url_for("login"))
 
 
-# =====================================
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if request.method == "POST":
+
+        user_id = request.form.get("user_id", "").strip()
+        password = request.form.get("password", "")
+
+        user = db_execute("""
+            SELECT *
+            FROM users
+            WHERE user_id = %s
+        """, (user_id,), fetchone=True)
+
+        if user and user["active"] and check_password_hash(
+            user["password"], password
+        ):
+
+            session.clear()
+
+            session.permanent = True
+            session["user_id"] = user["user_id"]
+            session["name"] = user["name"]
+            session["role"] = user["role"]
+
+            if user["role"] == "admin":
+                return redirect(url_for("admin_dashboard"))
+
+            return redirect(url_for("employee_dashboard"))
+
+        flash("Invalid User ID or Password", "danger")
+
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+
+    session.clear()
+    return redirect(url_for("login"))
+
+
+# =========================================
 # ADMIN DASHBOARD
-# =====================================
+# =========================================
 
 @app.route("/admin/dashboard")
+@login_required
 @admin_required
 def admin_dashboard():
 
-    conn = get_db()
+    today = today_date()
 
-    today = date.today().isoformat()
+    total_employees = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM users
+        WHERE role = 'employee'
+    """, fetchone=True)["total"]
 
-    total_employees = conn.execute("""
-        SELECT COUNT(*) FROM users
-        WHERE role='employee'
-    """).fetchone()[0]
+    active_employees = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM users
+        WHERE role = 'employee'
+        AND active = TRUE
+    """, fetchone=True)["total"]
 
-    active_employees = conn.execute("""
-        SELECT COUNT(*) FROM users
-        WHERE role='employee' AND active=1
-    """).fetchone()[0]
+    present_today = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM attendance
+        WHERE date = %s
+        AND status = 'Present'
+    """, (today,), fetchone=True)["total"]
 
-    present_today = conn.execute("""
-        SELECT COUNT(*) FROM attendance
-        WHERE date=%s AND status='Present'
-    """, (today,)).fetchone()[0]
+    absent_today = max(active_employees - present_today, 0)
 
-    absent_today = max(
-        active_employees - present_today, 0
-    )
+    pending_leaves = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM leaves
+        WHERE status = 'Pending'
+    """, fetchone=True)["total"]
 
-    pending_leaves = conn.execute("""
-        SELECT COUNT(*) FROM leaves
-        WHERE status='Pending'
-    """).fetchone()[0]
-
-    recent_employees = conn.execute("""
+    recent_employees = db_execute("""
         SELECT
             u.user_id AS employee_id,
             u.name,
@@ -456,14 +368,12 @@ def admin_dashboard():
             COALESCE(a.status, 'Absent') AS status
         FROM users u
         LEFT JOIN attendance a
-        ON u.user_id = a.user_id::text 
-        AND a.date = %s
-        WHERE u.role='employee'
-        ORDER BY u.name
-        LIMIT 10
-    """, (today,)).fetchall()
-
-    conn.close()
+            ON a.user_id = u.user_id
+            AND a.date = %s
+        WHERE u.role = 'employee'
+        ORDER BY a.check_in DESC NULLS LAST
+        LIMIT 20
+    """, (today,), fetchall=True)
 
     return render_template(
         "admin_dashboard.html",
@@ -476,117 +386,85 @@ def admin_dashboard():
     )
 
 
-# =====================================
+# =========================================
 # EMPLOYEE DASHBOARD
-# =====================================
+# =========================================
 
 @app.route("/employee/dashboard")
+@login_required
 @employee_required
 def employee_dashboard():
 
-    user_id = session["user_id"]
+    uid = session["user_id"]
+    today = today_date()
 
-    today = date.today()
+    present_days = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM attendance
+        WHERE user_id = %s
+        AND status = 'Present'
+        AND date_trunc('month', date::timestamp)
+            = date_trunc('month', %s::timestamp)
+    """, (uid, today), fetchone=True)["total"]
 
-    month_start = today.replace(
-        day=1
-    ).isoformat()
+    absent_days = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM attendance
+        WHERE user_id = %s
+        AND status = 'Absent'
+        AND date_trunc('month', date::timestamp)
+            = date_trunc('month', %s::timestamp)
+    """, (uid, today), fetchone=True)["total"]
 
-    if today.month == 12:
+    pending_requests = db_execute("""
+        SELECT COUNT(*) AS total
+        FROM leaves
+        WHERE user_id = %s
+        AND status = 'Pending'
+    """, (uid,), fetchone=True)["total"]
 
-        next_month = date(
-            today.year + 1, 1, 1
-        )
+    today_record = db_execute("""
+        SELECT *
+        FROM attendance
+        WHERE user_id = %s AND date = %s
+    """, (uid, today), fetchone=True)
 
-    else:
+    today_status = today_record["status"] if today_record else "Not Marked"
 
-        next_month = date(
-            today.year,
-            today.month + 1,
-            1
-        )
+    check_in_time = (
+        today_record["check_in"].strftime("%I:%M %p")
+        if today_record and today_record["check_in"]
+        else "--:--"
+    )
 
-    next_month_start = next_month.isoformat()
+    check_out_time = (
+        today_record["check_out"].strftime("%I:%M %p")
+        if today_record and today_record["check_out"]
+        else "--:--"
+    )
 
-    today = today.isoformat()
+    recent_leaves = db_execute("""
+        SELECT *
+        FROM leaves
+        WHERE user_id = %s
+        ORDER BY created_at DESC
+        LIMIT 5
+    """, (uid,), fetchall=True)
 
-    conn = get_db()
-
-    present_days = conn.execute("""
-        SELECT COUNT(*) FROM attendance
-        WHERE user_id=%s
-        AND date >= %s AND date < %s
-        AND status='Present'
-    """, (
-        user_id,
-        month_start,
-        next_month_start
-    )).fetchone()[0]
-
-    absent_days = conn.execute("""
-        SELECT COUNT(*) FROM attendance
-        WHERE user_id=%s
-        AND date >= %s AND date < %s
-        AND status='Absent'
-    """, (
-        user_id,
-        month_start,
-        next_month_start
-    )).fetchone()[0]
-
-    pending_requests = conn.execute("""
-        SELECT COUNT(*) FROM leaves
-        WHERE user_id=%s
-        AND status='Pending'
-    """, (user_id,)).fetchone()[0]
-
-    leave_balance = 8
-
-    today_record = conn.execute("""
-        SELECT * FROM attendance
-        WHERE user_id=%s AND date=%s
-    """, (user_id, today)).fetchone()
-
-    if today_record:
-
-        today_status = today_record["status"]
-
-        check_in_time = (
-            today_record["check_in"] or "--:--"
-        )
-
-        check_out_time = (
-            today_record["check_out"] or "--:--"
-        )
-
-    else:
-
-        today_status = "Not Marked"
-
-        check_in_time = "--:--"
-
-        check_out_time = "--:--"
-
-    recent_leaves = conn.execute("""
-        SELECT * FROM leaves
-        WHERE user_id=%s
-        ORDER BY id DESC LIMIT 5
-    """, (user_id,)).fetchall()
-
-    attendance_history = conn.execute("""
-        SELECT * FROM attendance
-        WHERE user_id=%s
-        ORDER BY date DESC LIMIT 10
-    """, (user_id,)).fetchall()
-
-    conn.close()
+    attendance_history = db_execute("""
+        SELECT *
+        FROM attendance
+        WHERE user_id = %s
+        ORDER BY date DESC
+        LIMIT 10
+    """, (uid,), fetchall=True)
 
     return render_template(
         "employee_dashboard.html",
         employee_name=session.get("name"),
         present_days=present_days,
         absent_days=absent_days,
-        leave_balance=leave_balance,
+        leave_balance=8,
         pending_requests=pending_requests,
         today_status=today_status,
         check_in_time=check_in_time,
@@ -596,363 +474,153 @@ def employee_dashboard():
     )
 
 
-# =====================================
-# ADD EMPLOYEE
-# =====================================
-
-@app.route("/employees", methods=["GET", "POST"])
-@admin_required
-def employees():
-
-    conn = get_db()
-
-    if request.method == "POST":
-
-        user_id = request.form.get(
-            "user_id", ""
-        ).strip()
-
-        name = request.form.get(
-            "name", ""
-        ).strip()
-
-        password = request.form.get(
-            "password", ""
-        )
-
-        mobile = request.form.get(
-            "mobile", ""
-        ).strip()
-
-        department = request.form.get(
-            "department", ""
-        ).strip()
-
-        if not user_id or not name or not password:
-
-            flash(
-                "Please fill all required fields.",
-                "error"
-            )
-
-        else:
-
-            try:
-
-                hashed_password = generate_password_hash(
-                    password
-                )
-
-                conn.execute("""
-                    INSERT INTO users
-                    (
-                        employee_id,
-                        password_hash,
-                        user_id,
-                        name,
-                        password,
-                        role,
-                        mobile,
-                        department,
-                        active
-                    )
-                    VALUES (
-                        %s, %s, %s, %s, %s,
-                        'employee', %s, %s, 1
-                    )
-                """, (
-                    user_id,
-                    hashed_password,
-                    user_id,
-                    name,
-                    hashed_password,
-                    mobile,
-                    department
-                ))
-
-                conn.commit()
-
-                flash(
-                    "Employee added successfully.",
-                    "success"
-                )
-
-            except psycopg2.IntegrityError:
-
-                conn.connection.rollback()
-
-                flash(
-                    "Employee ID already exists.",
-                    "error"
-                )
-
-    employee_list = conn.execute("""
-        SELECT user_id, name, mobile, department, active
-        FROM users
-        WHERE role='employee'
-        ORDER BY id DESC
-    """).fetchall()
-
-    conn.close()
-
-    return render_template_string_page(
-        "Employees",
-        employee_list
-    )
-
-
-# =====================================
-# ACTIVATE / DEACTIVATE EMPLOYEE
-# =====================================
-
-@app.route(
-    "/employees/toggle/<user_id>",
-    methods=["POST"]
-)
-@admin_required
-def toggle_employee(user_id):
-
-    conn = get_db()
-
-    conn.execute("""
-        UPDATE users
-        SET active = CASE
-            WHEN active=1 THEN 0
-            ELSE 1
-        END
-        WHERE user_id=%s AND role='employee'
-    """, (user_id,))
-
-    conn.commit()
-
-    conn.close()
-
-    flash(
-        "Employee status updated.",
-        "success"
-    )
-
-    return redirect(url_for("employees"))
-
-
-# =====================================
-# ATTENDANCE ADMIN
-# =====================================
-
-@app.route("/attendance")
-@admin_required
-def attendance():
-
-    conn = get_db()
-
-    records = conn.execute("""
-        SELECT
-            a.*,
-            u.name
-        FROM attendance a
-        JOIN users u
-        ON a.user_id::TEXT = u.user_id
-        ORDER BY a.date DESC
-        LIMIT 100
-    """).fetchall()
-
-    conn.close()
-
-    return render_template_string_page(
-        "Attendance",
-        records
-    )
-
-
-# =====================================
+# =========================================
 # EMPLOYEE CHECK-IN
-# =====================================
+# =========================================
 
-@app.route(
-    "/employee/check-in",
-    methods=["POST"]
-)
+@app.route("/employee/check-in", methods=["POST"])
+@login_required
 @employee_required
 def check_in():
 
-    user_id = session["user_id"]
+    uid = session["user_id"]
+    today = today_date()
+    now = current_time()
 
-    today = date.today().isoformat()
-
-    current_time = datetime.now().strftime(
-        "%H:%M:%S"
-    )
-
-    conn = get_db()
-
-    existing = conn.execute("""
-        SELECT id FROM attendance
-        WHERE user_id=%s AND date=%s
-    """, (user_id, today)).fetchone()
+    existing = db_execute("""
+        SELECT *
+        FROM attendance
+        WHERE user_id = %s AND date = %s
+    """, (uid, today), fetchone=True)
 
     if existing:
-
-        flash(
-            "Attendance already marked.",
-            "error"
-        )
+        flash("Attendance already marked today.", "warning")
 
     else:
 
-        conn.execute("""
+        db_execute("""
             INSERT INTO attendance
             (user_id, date, check_in, status)
             VALUES (%s, %s, %s, 'Present')
-        """, (user_id, today, current_time))
+            ON CONFLICT (user_id, date) DO NOTHING
+        """, (uid, today, now))
 
-        conn.commit()
+        flash("Check-in successful!", "success")
 
-        flash(
-            "Check-in successful.",
-            "success"
-        )
-
-    conn.close()
-
-    return redirect(
-        url_for("employee_dashboard")
-    )
+    return redirect(url_for("employee_dashboard"))
 
 
-# =====================================
+# =========================================
 # EMPLOYEE CHECK-OUT
-# =====================================
+# =========================================
 
-@app.route(
-    "/employee/check-out",
-    methods=["POST"]
-)
+@app.route("/employee/check-out", methods=["POST"])
+@login_required
 @employee_required
 def check_out():
 
-    user_id = session["user_id"]
+    uid = session["user_id"]
+    today = today_date()
 
-    today = date.today().isoformat()
+    record = db_execute("""
+        SELECT *
+        FROM attendance
+        WHERE user_id = %s AND date = %s
+    """, (uid, today), fetchone=True)
 
-    current_time = datetime.now().strftime(
-        "%H:%M:%S"
-    )
+    if not record:
+        flash("Please check-in first.", "warning")
 
-    conn = get_db()
-
-    record = conn.execute("""
-        SELECT * FROM attendance
-        WHERE user_id=%s AND date=%s
-    """, (user_id, today)).fetchone()
-
-    if record and not record["check_out"]:
-
-        conn.execute("""
-            UPDATE attendance
-            SET check_out=%s
-            WHERE user_id=%s AND date=%s
-        """, (current_time, user_id, today))
-
-        conn.commit()
-
-        flash(
-            "Check-out successful.",
-            "success"
-        )
+    elif record["check_out"]:
+        flash("You have already checked out.", "warning")
 
     else:
 
-        flash(
-            "Please check in first.",
-            "error"
-        )
+        db_execute("""
+            UPDATE attendance
+            SET check_out = %s
+            WHERE user_id = %s AND date = %s
+        """, (current_time(), uid, today))
 
-    conn.close()
+        flash("Check-out successful!", "success")
 
-    return redirect(
-        url_for("employee_dashboard")
-    )
+    return redirect(url_for("employee_dashboard"))
 
 
-# =====================================
+# =========================================
 # EMPLOYEE ATTENDANCE HISTORY
-# =====================================
+# =========================================
 
 @app.route("/my-attendance")
+@login_required
 @employee_required
 def my_attendance():
 
-    conn = get_db()
-
-    records = conn.execute("""
-        SELECT * FROM attendance
-        WHERE user_id=%s
+    records = db_execute("""
+        SELECT *
+        FROM attendance
+        WHERE user_id = %s
         ORDER BY date DESC
-    """, (session["user_id"],)).fetchall()
+    """, (session["user_id"],), fetchall=True)
 
-    conn.close()
-
-    return render_template_string_page(
-        "My Attendance",
-        records
+    return render_template(
+        "page.html",
+        title="My Attendance",
+        records=records
     )
 
 
-# =====================================
-# APPLY LEAVE
-# =====================================
+@app.route("/attendance")
+@login_required
+@admin_required
+def attendance():
 
-@app.route(
-    "/apply-leave",
-    methods=["GET", "POST"]
-)
+    records = db_execute("""
+        SELECT
+            a.*,
+            u.name,
+            u.department
+        FROM attendance a
+        LEFT JOIN users u ON u.user_id = a.user_id
+        ORDER BY a.date DESC
+        LIMIT 200
+    """, fetchall=True)
+
+    return render_template(
+        "page.html",
+        title="Attendance",
+        records=records
+    )
+
+
+# =========================================
+# APPLY LEAVE
+# =========================================
+
+@app.route("/apply-leave", methods=["GET", "POST"])
+@login_required
 @employee_required
 def apply_leave():
 
     if request.method == "POST":
 
         leave_type = request.form.get("leave_type")
-
         start_date = request.form.get("start_date")
-
         end_date = request.form.get("end_date")
-
         reason = request.form.get("reason")
 
-        if not all([
-            leave_type,
-            start_date,
-            end_date,
-            reason
-        ]):
-
-            flash(
-                "Please fill all fields.",
-                "error"
-            )
+        if not all([leave_type, start_date, end_date, reason]):
+            flash("Please fill all fields.", "danger")
 
         elif end_date < start_date:
-
-            flash(
-                "Invalid leave dates.",
-                "error"
-            )
+            flash("Invalid leave date range.", "danger")
 
         else:
 
-            conn = get_db()
-
-            conn.execute("""
+            db_execute("""
                 INSERT INTO leaves
-                (
-                    user_id,
-                    leave_type,
-                    start_date,
-                    end_date,
-                    reason,
-                    status
-                )
-                VALUES (%s, %s, %s, %s, %s, 'Pending')
+                (user_id, leave_type, start_date, end_date, reason)
+                VALUES (%s, %s, %s, %s, %s)
             """, (
                 session["user_id"],
                 leave_type,
@@ -961,671 +629,384 @@ def apply_leave():
                 reason
             ))
 
-            conn.commit()
+            flash("Leave application submitted.", "success")
 
-            conn.close()
+            return redirect(url_for("leave_history"))
 
-            flash(
-                "Leave request submitted.",
-                "success"
-            )
-
-            return redirect(
-                url_for("leave_history")
-            )
-
-    return render_template_string_page(
-        "Apply Leave"
+    return render_template(
+        "page.html",
+        title="Apply Leave"
     )
 
 
-# =====================================
-# LEAVE HISTORY
-# =====================================
+# =========================================
+# EMPLOYEE LEAVE HISTORY
+# =========================================
 
 @app.route("/leave-history")
+@login_required
 @employee_required
 def leave_history():
 
-    conn = get_db()
+    records = db_execute("""
+        SELECT *
+        FROM leaves
+        WHERE user_id = %s
+        ORDER BY created_at DESC
+    """, (session["user_id"],), fetchall=True)
 
-    records = conn.execute("""
-        SELECT * FROM leaves
-        WHERE user_id=%s
-        ORDER BY id DESC
-    """, (session["user_id"],)).fetchall()
-
-    conn.close()
-
-    return render_template_string_page(
-        "Leave History",
-        records
+    return render_template(
+        "page.html",
+        title="Leave History",
+        records=records
     )
 
 
-# =====================================
+# =========================================
 # ADMIN LEAVE MANAGEMENT
-# =====================================
+# =========================================
 
 @app.route("/leave-management")
+@login_required
 @admin_required
 def leave_management():
 
-    conn = get_db()
-
-    leaves = conn.execute("""
+    records = db_execute("""
         SELECT
             l.*,
-            u.name
+            u.name,
+            u.department
         FROM leaves l
-        JOIN users u
-        ON l.user_id=u.user_id
-        ORDER BY l.id DESC
-    """).fetchall()
+        LEFT JOIN users u ON u.user_id = l.user_id
+        ORDER BY l.created_at DESC
+    """, fetchall=True)
 
-    conn.close()
-
-    return render_template_string_page(
-        "Leave Management",
-        leaves
+    return render_template(
+        "page.html",
+        title="Leave Management",
+        records=records
     )
 
 
-# =====================================
-# APPROVE / REJECT LEAVE
-# =====================================
-
-@app.route(
-    "/leave/<int:leave_id>/<action>",
-    methods=["POST"]
-)
+@app.route("/leave/<int:leave_id>/<action>", methods=["POST"])
+@login_required
 @admin_required
 def update_leave(leave_id, action):
 
     if action not in ["approve", "reject"]:
         abort(400)
 
-    status = (
-        "Approved" if action == "approve"
-        else "Rejected"
-    )
+    status = "Approved" if action == "approve" else "Rejected"
 
-    conn = get_db()
-
-    conn.execute("""
+    db_execute("""
         UPDATE leaves
-        SET status=%s
-        WHERE id=%s
-        AND status='Pending'
+        SET status = %s
+        WHERE id = %s
     """, (status, leave_id))
 
-    conn.commit()
+    flash("Leave " + status, "success")
 
-    conn.close()
-
-    flash(
-        "Leave status updated.",
-        "success"
-    )
-
-    return redirect(
-        url_for("leave_management")
-    )
+    return redirect(url_for("leave_management"))
 
 
-# =====================================
-# ADMIN LIVE LOCATION
-# =====================================
+# =========================================
+# EMPLOYEE LOCATION API
+# =========================================
 
-@app.route("/live-location")
-@admin_required
-def live_location():
-
-    return render_template_string_page(
-        "Live Location"
-    )
-
-
-# =====================================
-# LOCATION UPDATE API
-# =====================================
-
-@app.route(
-    "/api/location",
-    methods=["POST"]
-)
+@app.route("/api/location", methods=["POST"])
+@login_required
 @employee_required
-def update_location():
+def save_location():
+
+    uid = session["user_id"]
 
     data = request.get_json(silent=True) or {}
 
     latitude = data.get("latitude")
-
     longitude = data.get("longitude")
 
     if latitude is None or longitude is None:
-
         return jsonify({
-            "error": "Location coordinates required"
+            "success": False,
+            "message": "Location coordinates missing"
         }), 400
 
     try:
-
         latitude = float(latitude)
-
         longitude = float(longitude)
 
-        if not (
-            -90 <= latitude <= 90
-            and -180 <= longitude <= 180
-        ):
-
-            raise ValueError()
-
-    except (ValueError, TypeError):
-
+    except (TypeError, ValueError):
         return jsonify({
-            "error": "Invalid coordinates"
+            "success": False,
+            "message": "Invalid coordinates"
         }), 400
 
-    conn = get_db()
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return jsonify({
+            "success": False,
+            "message": "Coordinates out of range"
+        }), 400
 
-    conn.execute("""
+    today = today_date()
+
+    attendance_record = db_execute("""
+        SELECT check_in, check_out
+        FROM attendance
+        WHERE user_id = %s AND date = %s
+    """, (uid, today), fetchone=True)
+
+    if not attendance_record or attendance_record["check_out"]:
+        return jsonify({
+            "success": False,
+            "message": "Location tracking is not active"
+        }), 403
+
+    db_execute("""
         INSERT INTO locations
-        (user_id, latitude, longitude)
-        VALUES (%s, %s, %s)
-    """, (
-        session["user_id"],
-        latitude,
-        longitude
-    ))
-
-    conn.commit()
-
-    conn.close()
+        (user_id, latitude, longitude, recorded_at)
+        VALUES (%s, %s, %s, %s)
+    """, (uid, latitude, longitude, current_time()))
 
     return jsonify({
+        "success": True,
         "message": "Location updated"
     })
 
 
-# =====================================
-# LOCATION HISTORY - ADMIN ONLY
-# =====================================
+# =========================================
+# ADMIN LIVE LOCATION
+# =========================================
+
+@app.route("/live-location")
+@login_required
+@admin_required
+def live_location():
+
+    locations = db_execute("""
+        SELECT DISTINCT ON (l.user_id)
+            l.user_id,
+            u.name,
+            l.latitude,
+            l.longitude,
+            l.recorded_at
+        FROM locations l
+        JOIN users u ON u.user_id = l.user_id
+        JOIN attendance a ON a.user_id = l.user_id
+        WHERE a.date = %s
+        AND a.check_out IS NULL
+        ORDER BY l.user_id, l.recorded_at DESC
+    """, (today_date(),), fetchall=True)
+
+    return render_template(
+        "page.html",
+        title="Live Location",
+        records=locations
+    )
+
+
+# =========================================
+# LOCATION HISTORY
+# =========================================
 
 @app.route("/location-history")
+@login_required
 @admin_required
 def location_history():
 
-    conn = get_db()
-
-    records = conn.execute("""
+    records = db_execute("""
         SELECT
             l.*,
-            u.name
+            u.name,
+            u.department
         FROM locations l
-        JOIN users u
-        ON l.user_id=u.user_id
-        ORDER BY l.id DESC
-        LIMIT 200
-    """).fetchall()
+        JOIN users u ON u.user_id = l.user_id
+        ORDER BY l.recorded_at DESC
+        LIMIT 500
+    """, fetchall=True)
 
-    conn.close()
-
-    return render_template_string_page(
-        "Location History",
-        records
+    return render_template(
+        "page.html",
+        title="Location History",
+        records=records
     )
 
 
-# =====================================
+# =========================================
+# EMPLOYEE MANAGEMENT
+# =========================================
+
+@app.route("/employees")
+@login_required
+@admin_required
+def employees():
+
+    records = db_execute("""
+        SELECT *
+        FROM users
+        WHERE role = 'employee'
+        ORDER BY created_at DESC
+    """, fetchall=True)
+
+    return render_template(
+        "page.html",
+        title="Employees",
+        records=records
+    )
+
+
+@app.route("/employees/add", methods=["GET", "POST"])
+@login_required
+@admin_required
+def add_employee():
+
+    if request.method == "POST":
+
+        employee_id = request.form.get("employee_id", "").strip()
+        name = request.form.get("name", "").strip()
+        password = request.form.get("password", "")
+        mobile = request.form.get("mobile", "")
+        department = request.form.get("department", "")
+
+        if not employee_id or not name or not password:
+            flash("Employee ID, name and password are required.", "danger")
+
+        else:
+
+            try:
+                db_execute("""
+                    INSERT INTO users
+                    (user_id, name, password, role, mobile, department, active)
+                    VALUES (%s, %s, %s, 'employee', %s, %s, TRUE)
+                """, (
+                    employee_id,
+                    name,
+                    generate_password_hash(password),
+                    mobile,
+                    department
+                ))
+
+                flash("Employee created successfully.", "success")
+                return redirect(url_for("employees"))
+
+            except psycopg2.errors.UniqueViolation:
+                flash("Employee ID already exists.", "danger")
+
+    return render_template(
+        "page.html",
+        title="Add Employee"
+    )
+
+
+@app.route("/employees/toggle/<int:employee_id>", methods=["POST"])
+@login_required
+@admin_required
+def toggle_employee(employee_id):
+
+    db_execute("""
+        UPDATE users
+        SET active = NOT active
+        WHERE id = %s AND role = 'employee'
+    """, (employee_id,))
+
+    flash("Employee status updated.", "success")
+
+    return redirect(url_for("employees"))
+
+
+# =========================================
 # REPORTS
-# =====================================
+# =========================================
 
 @app.route("/reports")
+@login_required
 @admin_required
 def reports():
 
-    conn = get_db()
-
-    records = conn.execute("""
+    records = db_execute("""
         SELECT
-            u.user_id,
-            u.name,
-            COUNT(a.id) AS attendance_days
-        FROM users u
-        LEFT JOIN attendance a
-        ON u.user_id=a.user_id
-        WHERE u.role='employee'
-        GROUP BY u.user_id, u.name
-        ORDER BY u.name
-    """).fetchall()
+            date,
+            COUNT(*) FILTER (WHERE status = 'Present') AS present,
+            COUNT(*) FILTER (WHERE status = 'Absent') AS absent
+        FROM attendance
+        GROUP BY date
+        ORDER BY date DESC
+        LIMIT 30
+    """, fetchall=True)
 
-    conn.close()
-
-    return render_template_string_page(
-        "Reports",
-        records
+    return render_template(
+        "page.html",
+        title="Reports",
+        records=records
     )
 
 
-# =====================================
+# =========================================
 # SETTINGS
-# =====================================
+# =========================================
 
 @app.route("/settings")
+@login_required
 @admin_required
 def settings():
 
-    return render_template_string_page(
-        "Settings"
+    return render_template(
+        "page.html",
+        title="Settings"
     )
 
 
-# =====================================
+# =========================================
 # EMPLOYEE PROFILE
-# =====================================
+# =========================================
 
 @app.route("/my-profile")
+@login_required
 @employee_required
 def my_profile():
 
-    conn = get_db()
-
-    employee = conn.execute("""
-        SELECT user_id, name, mobile, department
+    employee = db_execute("""
+        SELECT user_id, name, mobile, department, created_at
         FROM users
-        WHERE user_id=%s
-    """, (session["user_id"],)).fetchone()
+        WHERE user_id = %s
+    """, (session["user_id"],), fetchone=True)
 
-    conn.close()
-
-    return render_template_string_page(
-        "My Profile",
-        employee
+    return render_template(
+        "page.html",
+        title="My Profile",
+        employee=employee
     )
 
 
-# =====================================
-# SIMPLE FALLBACK PAGES
-# =====================================
-
-def render_template_string_page(
-    title,
-    records=None
-):
-
-    return render_template_string("""
-
-    <!DOCTYPE html>
-    <html>
-
-    <head>
-
-    <title>{{ title }} | WORK FORCE</title>
-
-    <meta name="viewport"
-    content="width=device-width, initial-scale=1">
-
-    <style>
-
-    body {
-        font-family: Arial;
-        background: #f3f6fa;
-        padding: 30px;
-        color: #172b49;
-    }
-
-    .box {
-        background: white;
-        padding: 25px;
-        border-radius: 12px;
-        max-width: 900px;
-        margin: auto;
-    }
-
-    input, select, textarea {
-        display: block;
-        width: 100%;
-        padding: 12px;
-        margin: 12px 0;
-        border: 1px solid #ddd;
-        border-radius: 6px;
-        box-sizing: border-box;
-    }
-
-    button {
-        padding: 12px 20px;
-        background: #173b68;
-        color: white;
-        border: 0;
-        border-radius: 6px;
-        cursor: pointer;
-    }
-
-    a {
-        color: #2879dc;
-        text-decoration: none;
-    }
-
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 20px;
-    }
-
-    td, th {
-        padding: 12px;
-        border-bottom: 1px solid #eee;
-        text-align: left;
-    }
-
-    </style>
-
-    </head>
-
-    <body>
-
-    <div class="box">
-
-    <h2>{{ title }}</h2>
-
-    <p>WORK FORCE Management System</p>
-
-    <hr>
-
-    {% if title == 'Employees' %}
-
-    <h3>Add Employee</h3>
-
-    <form method="POST">
-
-        <input name="user_id"
-        placeholder="Employee ID" required>
-
-        <input name="name"
-        placeholder="Employee Name" required>
-
-        <input name="password"
-        type="password"
-        placeholder="Employee Password" required>
-
-        <input name="mobile"
-        placeholder="Mobile Number">
-
-        <input name="department"
-        placeholder="Department">
-
-        <button type="submit">Add Employee</button>
-
-    </form>
-
-    <h3>Employee List</h3>
-
-    <table>
-
-    <tr>
-        <th>ID</th>
-        <th>Name</th>
-        <th>Department</th>
-        <th>Status</th>
-        <th>Action</th>
-    </tr>
-
-    {% for e in records %}
-
-    <tr>
-
-        <td>{{ e.user_id }}</td>
-
-        <td>{{ e.name }}</td>
-
-        <td>{{ e.department }}</td>
-
-        <td>
-            {{ 'Active' if e.active else 'Inactive' }}
-        </td>
-
-        <td>
-
-            <form method="POST"
-            action="/employees/toggle/{{ e.user_id }}">
-
-                <button type="submit">
-                    Toggle
-                </button>
-
-            </form>
-
-        </td>
-
-    </tr>
-
-    {% endfor %}
-
-    </table>
-
-    {% elif title == 'Apply Leave' %}
-
-    <form method="POST">
-
-        <select name="leave_type" required>
-
-            <option value="">Select Leave Type</option>
-
-            <option>Casual Leave</option>
-
-            <option>Sick Leave</option>
-
-            <option>Personal Leave</option>
-
-        </select>
-
-        <label>Start Date</label>
-
-        <input type="date"
-        name="start_date" required>
-
-        <label>End Date</label>
-
-        <input type="date"
-        name="end_date" required>
-
-        <textarea name="reason"
-        placeholder="Leave Reason" required></textarea>
-
-        <button type="submit">
-            Submit Leave
-        </button>
-
-    </form>
-
-    {% elif title == 'Leave Management' %}
-
-    <table>
-
-    <tr>
-        <th>Employee</th>
-        <th>Leave Type</th>
-        <th>Dates</th>
-        <th>Reason</th>
-        <th>Status</th>
-        <th>Action</th>
-    </tr>
-
-    {% for l in records %}
-
-    <tr>
-
-        <td>{{ l.name }}</td>
-
-        <td>{{ l.leave_type }}</td>
-
-        <td>{{ l.start_date }} - {{ l.end_date }}</td>
-
-        <td>{{ l.reason }}</td>
-
-        <td>{{ l.status }}</td>
-
-        <td>
-
-        {% if l.status == 'Pending' %}
-
-        <form method="POST"
-        action="/leave/{{ l.id }}/approve">
-
-            <button>Approve</button>
-
-        </form>
-
-        <br>
-
-        <form method="POST"
-        action="/leave/{{ l.id }}/reject">
-
-            <button style="background:#d9534f">
-                Reject
-            </button>
-
-        </form>
-
-        {% endif %}
-
-        </td>
-
-    </tr>
-
-    {% endfor %}
-
-    </table>
-
-    {% elif title == 'My Profile' %}
-
-        {% if records %}
-
-        <p>Employee ID: {{ records.user_id }}</p>
-
-        <p>Name: {{ records.name }}</p>
-
-        <p>Mobile: {{ records.mobile }}</p>
-
-        <p>Department: {{ records.department }}</p>
-
-        {% endif %}
-
-    {% elif title == 'Live Location' %}
-
-        <p>Employee location records are accessible
-        only to authorized administrators.</p>
-
-        <p>Location updates require employee
-        permission and consent.</p>
-
-    {% elif title == 'Settings' %}
-
-        <p>WORK FORCE Administration Settings</p>
-
-    {% else %}
-
-    <table>
-
-    {% if records and records|length > 0 %}
-
-        <tr>
-
-        {% for key in records[0].keys() %}
-
-            <th>{{ key }}</th>
-
-        {% endfor %}
-
-        </tr>
-
-        {% for row in records %}
-
-        <tr>
-
-            {% for key in row.keys() %}
-
-                <td>{{ row[key] }}</td>
-
-            {% endfor %}
-
-        </tr>
-
-        {% endfor %}
-
-    {% else %}
-
-        <tr>
-            <td>No records available.</td>
-        </tr>
-
-    {% endif %}
-
-    </table>
-
-    {% endif %}
-
-    <br>
-
-    <a href="/admin/dashboard">Admin Dashboard</a>
-
-    &nbsp; | &nbsp;
-
-    <a href="/employee/dashboard">Employee Dashboard</a>
-
-    &nbsp; | &nbsp;
-
-    <a href="/logout">Logout</a>
-
-    </div>
-
-    </body>
-    </html>
-
-    """, title=title, records=records)
-
-
-# =====================================
-# LOGOUT
-# =====================================
-
-@app.route("/logout")
-def logout():
-
-    session.clear()
-
-    return redirect(url_for("login"))
-
-
-# =====================================
+# =========================================
 # ERROR HANDLERS
-# =====================================
+# =========================================
 
 @app.errorhandler(403)
 def forbidden(error):
-
-    return "403 - Access Denied", 403
+    return "Access Denied", 403
 
 
 @app.errorhandler(404)
 def not_found(error):
+    return "Page Not Found", 404
 
-    return "404 - Page Not Found", 404
 
-
-# =====================================
+# =========================================
 # START APPLICATION
-# =====================================
-
-init_db()
-
+# =========================================
 
 if __name__ == "__main__":
 
+    init_db()
+
+    port = int(os.environ.get("PORT", 5000))
+
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 5000)),
+        port=port,
         debug=False
     )
+
+else:
+    # Initialize tables when deployed with Gunicorn
+    init_db()
