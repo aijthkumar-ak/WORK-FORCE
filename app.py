@@ -456,7 +456,7 @@ def admin_dashboard():
             COALESCE(a.status, 'Absent') AS status
         FROM users u
         LEFT JOIN attendance a
-        ON u.user_id = a.user_id
+        ON u.user_id = a.user_id::text 
         AND a.date = %s
         WHERE u.role='employee'
         ORDER BY u.name
