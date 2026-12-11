@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>{{ title }} | Work Force</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+.layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: 245px;
+    background: #10213b;
+    color: white;
+    padding: 25px 15px;
+    flex-shrink: 0;
+}
+
+.brand {
+    font-size: 23px;
+    font-weight: bold;
+    margin-bottom: 30px;
+    padding-left: 10px;
+}
+
+.sidebar h4 {
+    color: #94a3b8;
+    font-size: 12px;
+    margin: 22px 10px 8px;
+}
+
+.sidebar a {
+    display: block;
+    padding: 12px;
+    margin: 5px 0;
+    border-radius: 8px;
+    text-decoration: none;
+    color: #e2e8f0;
+}
+
+.sidebar a:hover {
+    background: #2563eb;
+    color: white;
+}
+
+.main {
+    flex: 1;
+    padding: 30px;
+    min-width: 0;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 25px;
+}
+
+.header h1 {
+    margin: 0;
+    font-size: 27px;
+}
+
+.card {
+    background: white;
+    padding: 24px;
+    border-radius: 13px;
+    margin-bottom: 20px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.05);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns:
+    repeat(auto-fit,minmax(210px,1fr));
+    gap: 18px;
+}
+
+.field {
+    margin-bottom: 15px;
+}
+
+.field label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 7px;
+}
+
+input, select, textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 14px;
+}
+
+textarea {
+    min-height: 100px;
+}
+
+button, .btn {
+    border: none;
+    background: #2563eb;
+    color: white;
+    padding: 11px 17px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    font-weight: bold;
+}
+
+.green {
+    background: #15803d;
+}
+
+.red {
+    background: #dc2626;
+}
+
+.gray {
+    background: #475569;
+}
+
+.small {
+    padding: 7px 10px;
+    font-size: 12px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 650px;
+}
+
+th, td {
+    padding: 13px;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: left;
+}
+
+th {
+    background: #f8fafc;
+    color: #475569;
+}
+
+.flash {
+    background: #dbeafe;
+    padding: 12px;
+    border-radius: 7px;
+    margin-bottom: 15px;
+}
+
+#map {
+    height: 480px;
+    border-radius: 10px;
+}
+
+.muted {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.actions {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+@media(max-width:750px) {
+
+    .layout {
+        display: block;
+    }
+
+    .sidebar {
+        width: 100%;
+    }
+
+    .sidebar nav {
+        display: flex;
+        overflow-x: auto;
+    }
+
+    .sidebar a {
+        white-space: nowrap;
+        font-size: 13px;
+    }
+
+    .main {
+        padding: 15px;
+    }
+
+    .card {
+        padding: 16px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="layout">
+
+<!-- SIDEBAR -->
+
+<aside class="sidebar">
+
+<div class="brand">WORK FORCE</div>
+
+<nav>
+
+{% if session.get('role') == 'admin' %}
+
+<h4>ADMIN PANEL</h4>
+
+<a href="{{ url_for('admin_dashboard') }}">
+Dashboard
+</a>
+
+<a href="{{ url_for('employees') }}">
+Employees
+</a>
+
+<a href="{{ url_for('add_employee') }}">
++ Add Employee
+</a>
+
+<a href="{{ url_for('attendance') }}">
+Attendance
+</a>
+
+<a href="{{ url_for('leave_management') }}">
+Leave Management
+</a>
+
+<a href="{{ url_for('live_location') }}">
+Live Location
+</a>
+
+<a href="{{ url_for('location_history') }}">
+Location History
+</a>
+
+<a href="{{ url_for('reports') }}">
+Reports
+</a>
+
+<a href="{{ url_for('settings') }}">
+Settings
+</a>
+
+{% else %}
+
+<h4>EMPLOYEE PANEL</h4>
+
+<a href="{{ url_for('employee_dashboard') }}">
+Dashboard
+</a>
+
+<a href="{{ url_for('my_attendance') }}">
+My Attendance
+</a>
+
+<a href="{{ url_for('apply_leave') }}">
+Apply Leave
+</a>
+
+<a href="{{ url_for('leave_history') }}">
+Leave History
+</a>
+
+<a href="{{ url_for('my_profile') }}">
+My Profile
+</a>
+
+{% endif %}
+
+<a href="{{ url_for('logout') }}">
+Logout
+</a>
+
+</nav>
+
+</aside>
+
+
+<!-- MAIN CONTENT -->
+
+<main class="main">
+
+<div class="header">
+
+<div>
+<h1>{{ title }}</h1>
+<p class="muted">
+Welcome, {{ session.get('name','User') }}
+</p>
+</div>
+
+</div>
+
+
+<!-- FLASH MESSAGES -->
+
+{% with messages =
+get_flashed_messages(with_categories=true) %}
+
+{% for category, message in messages %}
+
+<div class="flash">
+{{ message }}
+</div>
+
+{% endfor %}
+
+{% endwith %}
+
+
+<!-- ADD EMPLOYEE -->
+
+{% if title == 'Add Employee' %}
+
+<div class="card">
+
+<h2>Create Employee</h2>
+
+<form method="POST"
+action="{{ url_for('add_employee') }}">
+
+<div class="grid">
+
+<div class="field">
+<label>Employee ID</label>
+<input name="employee_id" required>
+</div>
+
+<div class="field">
+<label>Employee Name</label>
+<input name="name" required>
+</div>
+
+<div class="field">
+<label>Password</label>
+<input type="password"
+name="password" required>
+</div>
+
+<div class="field">
+<label>Mobile Number</label>
+<input name="mobile" type="tel">
+</div>
+
+<div class="field">
+<label>Department</label>
+<input name="department">
+</div>
+
+</div>
+
+<button type="submit">
+Create Employee
+</button>
+
+<a href="{{ url_for('employees') }}"
+class="btn gray">
+Cancel
+</a>
+
+</form>
+
+</div>
+
+
+<!-- EMPLOYEES -->
+
+{% elif title == 'Employees' %}
+
+<div class="card">
+
+<div class="header">
+<h2>Employee Management</h2>
+
+<a class="btn"
+href="{{ url_for('add_employee') }}">
++ Add Employee
+</a>
+</div>
+
+<div class="table-wrap">
+
+<table>
+
+<thead>
+<tr>
+<th>Employee ID</th>
+<th>Name</th>
+<th>Mobile</th>
+<th>Department</th>
+<th>Status</th>
+<th>Action</th>
+</tr>
+</thead>
+
+<tbody>
+
+{% for r in records %}
+
+<tr>
+
+<td>{{ r.user_id }}</td>
+
+<td>{{ r.name }}</td>
+
+<td>{{ r.mobile or '-' }}</td>
+
+<td>{{ r.department or '-' }}</td>
+
+<td>
+{% if r.active %}
+Active
+{% else %}
+Inactive
+{% endif %}
+</td>
+
+<td>
+
+<form method="POST"
+action="{{ url_for('toggle_employee',
+employee_id=r.id) }}">
+
+<button class="small
+{% if r.active %}red{% else %}green{% endif %}">
+
+{% if r.active %}
+Deactivate
+{% else %}
+Activate
+{% endif %}
+
+</button>
+
+</form>
+
+</td>
+
+</tr>
+
+{% else %}
+
+<tr>
+<td colspan="6">No employees found.</td>
+</tr>
+
+{% endfor %}
+
+</tbody>
+
+</table>
+
+</div>
+</div>
+
+
+<!-- APPLY LEAVE -->
+
+{% elif title == 'Apply Leave' %}
+
+<div class="card">
+
+<h2>Apply for Leave</h2>
+
+<form method="POST"
+action="{{ url_for('apply_leave') }}">
+
+<div class="grid">
+
+<div class="field">
+<label>Leave Type</label>
+
+<select name="leave_type" required>
+<option value="">Select</option>
+<option>Casual Leave</option>
+<option>Sick Leave</option>
+<option>Annual Leave</option>
+<option>Emergency Leave</option>
+<option>Other</option>
+</select>
+
+</div>
+
+<div class="field">
+<label>Start Date</label>
+<input type="date"
+name="start_date" required>
+</div>
+
+<div class="field">
+<label>End Date</label>
+<input type="date"
+name="end_date" required>
+</div>
+
+</div>
+
+<div class="field">
+<label>Reason</label>
+<textarea name="reason" required></textarea>
+</div>
+
+<button type="submit">
+Submit Leave
+</button>
+
+</form>
+
+</div>
+
+
+<!-- LEAVE MANAGEMENT / HISTORY -->
+
+{% elif title == 'Leave Management'
+or title == 'Leave History' %}
+
+<div class="card">
+
+<h2>
+{% if title == 'Leave Management' %}
+Employee Leave Requests
+{% else %}
+My Leave Applications
+{% endif %}
+</h2>
+
+<div class="table-wrap">
+
+<table>
+
+<thead>
+<tr>
+
+{% if title == 'Leave Management' %}
+<th>Employee</th>
+<th>Employee ID</th>
+{% endif %}
+
+<th>Leave Type</th>
+<th>Start Date</th>
+<th>End Date</th>
+<th>Reason</th>
+<th>Status</th>
+
+{% if title == 'Leave Management' %}
+<th>Action</th>
+{% endif %}
+
+</tr>
+</thead>
+
+<tbody>
+
+{% for r in records %}
+
+<tr>
+
+{% if title == 'Leave Management' %}
+<td>{{ r.name }}</td>
+<td>{{ r.employee_id }}</td>
+{% endif %}
+
+<td>{{ r.leave_type }}</td>
+<td>{{ r.start_date }}</td>
+<td>{{ r.end_date }}</td>
+<td>{{ r.reason }}</td>
+<td>{{ r.status }}</td>
+
+{% if title == 'Leave Management' %}
+
+<td>
+
+{% if r.status == 'Pending' %}
+
+<div class="actions">
+
+<form method="POST"
+action="{{ url_for('update_leave',
+leave_id=r.id, action='approve') }}">
+
+<button class="green small">
+Approve
+</button>
+
+</form>
+
+<form method="POST"
+action="{{ url_for('update_leave',
+leave_id=r.id, action='reject') }}">
+
+<button class="red small">
+Reject
+</button>
+
+</form>
+
+</div>
+
+{% else %}
+
+Completed
+
+{% endif %}
+
+</td>
+
+{% endif %}
+
+</tr>
+
+{% else %}
+
+<tr>
+<td colspan="8">No records found.</td>
+</tr>
+
+{% endfor %}
+
+</tbody>
+
+</table>
+
+</div>
+</div>
+
+
+<!-- ATTENDANCE -->
+
+{% elif title == 'Attendance'
+or title == 'My Attendance' %}
+
+<div class="card">
+
+<h2>Attendance Records</h2>
+
+<div class="table-wrap">
+
+<table>
+
+<thead>
+<tr>
+
+{% if title == 'Attendance' %}
+<th>Employee</th>
+<th>Employee ID</th>
+{% endif %}
+
+<th>Date</th>
+<th>Check In</th>
+<th>Check Out</th>
+<th>Status</th>
+
+</tr>
+</thead>
+
+<tbody>
+
+{% for r in records %}
+
+<tr>
+
+{% if title == 'Attendance' %}
+<td>{{ r.name or '-' }}</td>
+<td>{{ r.employee_id or '-' }}</td>
+{% endif %}
+
+<td>
+{{ r.attendance_date or r.date }}
+</td>
+
+<td>{{ r.check_in or '-' }}</td>
+
+<td>{{ r.check_out or '-' }}</td>
+
+<td>{{ r.status }}</td>
+
+</tr>
+
+{% else %}
+
+<tr>
+<td colspan="6">No attendance records.</td>
+</tr>
+
+{% endfor %}
+
+</tbody>
+
+</table>
+
+</div>
+</div>
+
+
+<!-- LIVE LOCATION -->
+
+{% elif title == 'Live Location' %}
+
+<div class="card">
+
+<h2>Employee Live Location</h2>
+
+<p class="muted">
+Map refreshes every 10 seconds.
+</p>
+
+<div id="map"></div>
+
+<div id="location-status">
+Loading employee locations...
+</div>
+
+</div>
+
+
+<!-- LOCATION HISTORY -->
+
+{% elif title == 'Location History' %}
+
+<div class="card">
+
+<h2>Location History</h2>
+
+<div class="table-wrap">
+
+<table>
+
+<thead>
+<tr>
+<th>Employee</th>
+<th>Employee ID</th>
+<th>Latitude</th>
+<th>Longitude</th>
+<th>Recorded At</th>
+</tr>
+</thead>
+
+<tbody>
+
+{% for r in records %}
+
+<tr>
+<td>{{ r.name }}</td>
+<td>{{ r.employee_id }}</td>
+<td>{{ r.latitude }}</td>
+<td>{{ r.longitude }}</td>
+<td>{{ r.recorded_at }}</td>
+</tr>
+
+{% else %}
+
+<tr>
+<td colspan="5">No location history.</td>
+</tr>
+
+{% endfor %}
+
+</tbody>
+
+</table>
+
+</div>
+</div>
+
+
+<!-- REPORTS -->
+
+{% elif title == 'Reports' %}
+
+<div class="card">
+
+<h2>Attendance Reports</h2>
+
+<div class="table-wrap">
+
+<table>
+
+<thead>
+<tr>
+<th>Date</th>
+<th>Present</th>
+<th>Absent</th>
+</tr>
+</thead>
+
+<tbody>
+
+{% for r in records %}
+
+<tr>
+<td>{{ r.date }}</td>
+<td>{{ r.present }}</td>
+<td>{{ r.absent }}</td>
+</tr>
+
+{% else %}
+
+<tr>
+<td colspan="3">No reports available.</td>
+</tr>
+
+{% endfor %}
+
+</tbody>
+
+</table>
+
+</div>
+</div>
+
+
+<!-- SETTINGS -->
+
+{% elif title == 'Settings' %}
+
+<div class="card">
+
+<h2>System Settings</h2>
+
+<p>Work Force Application</p>
+
+<p class="muted">
+Database connection is configured through
+the Render environment variables.
+</p>
+
+</div>
+
+
+<!-- EMPLOYEE PROFILE -->
+
+{% elif title == 'My Profile' %}
+
+<div class="card">
+
+<h2>My Profile</h2>
+
+{% if employee %}
+
+<div class="field">
+<label>Employee ID</label>
+<input value="{{ employee.user_id }}" readonly>
+</div>
+
+<div class="field">
+<label>Name</label>
+<input value="{{ employee.name }}" readonly>
+</div>
+
+<div class="field">
+<label>Mobile</label>
+<input value="{{ employee.mobile or '' }}" readonly>
+</div>
+
+<div class="field">
+<label>Department</label>
+<input value="{{ employee.department or '' }}" readonly>
+</div>
+
+{% endif %}
+
+</div>
+
+{% endif %}
+
+</main>
+</div>
+
+
+<!-- LIVE LOCATION JAVASCRIPT -->
+
+{% if title == 'Live Location' %}
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+const map = L.map('map').setView([11.0, 78.0], 7);
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+maxZoom: 19,
+attribution: '&copy; OpenStreetMap'
+}
+).addTo(map);
+
+const markers = {};
+
+async function updateLocations() {
+
+try {
+
+const response = await fetch(
+'{{ url_for("admin_live_locations") }}',
+{
+cache: 'no-store'
+}
+);
+
+if (!response.ok) {
+throw new Error('Location API error');
+}
+
+const employees = await response.json();
+
+let count = 0;
+
+employees.forEach(employee => {
+
+if (
+employee.latitude === null ||
+employee.longitude === null
+) {
+return;
+}
+
+count++;
+
+const position = [
+employee.latitude,
+employee.longitude
+];
+
+const popup =
+'<b>' + employee.name + '</b><br>' +
+'ID: ' + employee.employee_id + '<br>' +
+'Updated: ' + (employee.recorded_at || 'Unknown');
+
+if (markers[employee.user_id]) {
+
+markers[employee.user_id]
+.setLatLng(position)
+.setPopupContent(popup);
+
+} else {
+
+markers[employee.user_id] =
+L.marker(position)
+.addTo(map)
+.bindPopup(popup);
+
+}
+
+});
+
+document.getElementById('location-status')
+.innerText =
+count + ' employee location(s) available.';
+
+} catch(error) {
+
+document.getElementById('location-status')
+.innerText = error.message;
+
+}
+
+}
+
+updateLocations();
+
+setInterval(updateLocations, 10000);
+
+</script>
+
+{% endif %}
+
+</body>
+</html>
