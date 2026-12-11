@@ -151,7 +151,9 @@ def init_db():
             ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         """)
 
-        # IMPORTANT: Convert the old INTEGER active column to BOOLEAN.
+        # IMPORTANT: Safely convert legacy INTEGER active to BOOLEAN.
+        # Drop the old INTEGER default first; otherwise PostgreSQL cannot
+        # cast that default automatically while changing the column type.
         # Existing 1 values become TRUE; 0 values become FALSE.
         cur.execute("""
             DO $$
@@ -164,6 +166,9 @@ def init_db():
                       AND column_name = 'active'
                       AND data_type IN ('integer', 'smallint', 'bigint')
                 ) THEN
+                    ALTER TABLE users
+                    ALTER COLUMN active DROP DEFAULT;
+
                     ALTER TABLE users
                     ALTER COLUMN active TYPE BOOLEAN
                     USING (active <> 0);
